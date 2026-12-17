@@ -41,3 +41,6 @@ yarn-error.*
 /android
 
 .env
+
+firebase/.firebaserc
+firebase/.firebase/

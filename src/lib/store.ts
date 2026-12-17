@@ -10,9 +10,11 @@ export type Saved = {
   tags: Record<string, number>; // project tag -> colour slot, in the order they were first used
   only: string[]; // the sources picked at the top
   calLast: string;
+  shares: Record<string, string>; // project tag -> share page id
+  shareHash: Record<string, string>; // page id -> what was last sent
 };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "" };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {} };
 let ready = false;
 const subs = new Set<() => void>();
 

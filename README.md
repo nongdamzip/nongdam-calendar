@@ -7,7 +7,8 @@ Claude 안에서 쓰던 NONGDAM Calendar를 iOS·안드로이드 앱으로 옮�
 - **일정**(색 배경), **구간**(얇은 화살표), **할일**(체크박스), **기념일**(양력·음력, 윤달, n번째 생일·n주년)
 - 반복: 매일 / 매주(요일 선택, 평일만·주말만) / 매월(n일, n째 주 요일, 마지막 요일) / 매년, 종료일·횟수
 - 반복 일정 수정·삭제 시 "이 일정만 / 이 일정부터 전부 / 전부" 선택
-- 프로젝트 태그 `[태그] 제목`: 태그별 색, 탭하면 그 프로젝트만 보기, 6개월 일정을 글로 복사하거나 공유(비공개 제외)
+- 프로젝트 태그 `[태그] 제목`: 태그별 색, 탭하면 그 프로젝트만 보기
+- **프로젝트 공유 페이지**: 프로젝트마다 고정 링크(`https://<프로젝트>.web.app/p/<코드>`)가 생겨. 앱에서 일정을 바꾸면 페이지도 자동으로 바뀌고, 비공개 일정과 끝난 할일은 빠져. 링크를 아는 사람만 볼 수 있고, 수정은 링크를 만든 폰에서만 돼. 일정을 글로 복사하거나 보내는 기능도 그대로 있어.
 - 위쪽 버튼으로 캘린더별 보기 (구글 캘린더들, 내 폰, 휴일·기념일, 할일)
 - 좌우로 밀어서 달 이동, 다크 모드
 
@@ -16,6 +17,7 @@ Claude 안에서 쓰던 NONGDAM Calendar를 iOS·안드로이드 앱으로 옮�
 |---|---|
 | 구글 캘린더 일정 | 구글 캘린더 (앱에서 직접 읽고 씀) |
 | 할일, 기념일, "내 폰" 일정, 직접 고른 색 | 이 폰 안 (AsyncStorage) |
+| 공유 페이지에 보이는 일정 | Firestore (링크를 만든 폰만 수정 가능) |
 
 > 웹 버전(Claude 아티팩트)에 저장했던 할일·기념일은 자동으로 옮겨지지 않아.
 
@@ -45,6 +47,30 @@ npx expo start
    ```
 7. 앱 위쪽의 **구글 캘린더 연결**을 누르면 돼.
 
+## 공유 페이지 켜기 (Firebase, 무료 요금제로 충분)
+1. [Firebase 콘솔](https://console.firebase.google.com/)에서 **프로젝트 추가**를 눌러. 위에서 만든 Google Cloud 프로젝트를 골라도 돼.
+2. **Authentication → 로그인 방법**에서 **익명**을 사용 설정해. 앱이 "이 폰"을 구분할 때 써.
+3. **Firestore Database**를 만들어. 프로덕션 모드, 위치는 `asia-northeast3`(서울)을 추천해.
+4. **프로젝트 설정 → 내 앱 → 웹 앱 추가**를 하고, `apiKey`와 `projectId`를 `.env`에 넣어:
+   ```
+   EXPO_PUBLIC_FIREBASE_API_KEY=...
+   EXPO_PUBLIC_FIREBASE_PROJECT_ID=...
+   ```
+5. 공유 페이지와 보안 규칙을 올려:
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   cd firebase
+   cp .firebaserc.example .firebaserc   # 안의 프로젝트 ID를 내 것으로 바꾸기
+   firebase deploy --only hosting,firestore:rules
+   ```
+6. 앱에서 프로젝트 태그를 누르고 **○○ 일정 공유 → 공유 페이지 만들기**를 누르면 돼.
+
+- 페이지는 이번 달 1일부터 1년 뒤까지의 일정을 보여줘. 공휴일은 구글 휴일 캘린더에서 가져와.
+- 앱을 열 때와 일정을 저장·삭제·체크할 때 자동으로 갱신돼. 구글 캘린더에서 직접 고친 일정은 다음에 앱을 열 때 반영돼.
+- **페이지 끄기**를 누르면 그 링크로는 더 이상 볼 수 없어. 다시 만들면 새 링크가 생겨.
+- 앱을 지웠다가 다시 깔면 예전 페이지는 더 이상 고칠 수 없어. 새로 만들어줘.
+
 ## 스토어에 올리려면
 - `npx eas build --platform ios|android`로 빌드하고 `npx eas submit`으로 제출해.
 - Apple Developer(연 $99), Google Play Console(1회 $25) 계정이 필요해.
@@ -61,6 +87,9 @@ src/lib/actions.ts           저장·삭제·체크 (반복 범위 포함)
 src/lib/model.ts             항목 타입, 반복 펼치기, 기념일
 src/lib/rrule.ts             반복 규칙 읽기·만들기·날짜 계산
 src/lib/lunar.ts             한국 음력 (1900–2050)
+src/lib/share.ts             공유 페이지 만들기·자동 갱신 (Firestore)
 src/lib/store.ts             폰 저장소
+firebase/public/p.html       공유 페이지 (Firebase Hosting)
+firebase/firestore.rules     공유 페이지 보안 규칙
 src/lib/theme.ts             색, 구글 색 매핑
 ```

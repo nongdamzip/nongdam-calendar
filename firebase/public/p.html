@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>일정</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;600&family=DM+Mono&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf5,#17181d);--ink:light-dark(#1d1d1b,#f0ecdf);--sub:light-dark(#625f55,#a9a598);--hair:light-dark(#e4e0d3,#303138);--red:light-dark(#b83a22,#ff8d75);--oval:light-dark(#82a2e0,#3d5aa6);--sunc:light-dark(#efdc6c,#e6d05a);--c:var(--ink);--b:light-dark(#dad5c3,#3a3b42)}
+:root[data-slot="0"]{--c:light-dark(#5145a3,#b9b0f0);--b:light-dark(#b9b1e4,#4c4585)}
+:root[data-slot="1"]{--c:light-dark(#ac3a22,#ff9c86);--b:light-dark(#f59a87,#8c3d2c)}
+:root[data-slot="2"]{--c:light-dark(#56640f,#c6d26a);--b:light-dark(#cad573,#57621f)}
+:root[data-slot="3"]{--c:light-dark(#963a5c,#eaa9c0);--b:light-dark(#e2b0c2,#7b3f56)}
+:root[data-slot="4"]{--c:light-dark(#2f529f,#9db5f2);--b:light-dark(#a5bcec,#34508f)}
+:root[data-slot="5"]{--c:light-dark(#75600c,#e8d66e);--b:light-dark(#eedf82,#6b5c18)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:980px;margin:auto;padding-bottom:40px}
+header{display:flex;align-items:center;gap:12px;margin:12px 12px 0;padding:10px 14px;background:var(--b)}
+h1{font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.2;margin:0;flex:1}header p{margin:0;font-size:14px}
+.note{margin:40px 16px;color:var(--sub);text-align:center}
+section{padding-top:22px}h2{margin:0}
+.mast{display:flex;align-items:center;gap:clamp(12px,3vw,28px);padding:10px 14px 12px;font-weight:300;font-size:clamp(60px,17vw,132px);line-height:.98;letter-spacing:-.065em}
+.mast::before{content:"";order:1;flex:1;height:clamp(3px,.6vw,5px);background:var(--ink)}
+.mast span:first-child{margin-left:-.04em}.mast span:last-child{order:2;margin-right:.04em}
+.dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:0 12px 6px;font-size:clamp(13px,2.4vw,19px);line-height:1.5;letter-spacing:-.03em}
+.dow span{display:flex;align-items:center;gap:3px}.dow span::before,.dow span::after{content:"";flex:1;height:1px;background:var(--ink)}
+.dow .w{background:var(--oval);border-radius:50%}
+.grid{margin:0 12px}
+.week{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:28px;grid-auto-rows:min-content;min-height:80px;padding-bottom:8px;align-content:start}
+.day{grid-row:1;padding:3px 0 0 4px}
+.day b{display:inline-block;font:400 12px/18px "DM Mono",ui-monospace,Menlo,monospace}
+.sun{color:var(--red)}.now b{background:var(--sunc);color:#1d1d1b;width:22px;height:22px;line-height:22px;margin:-2px 0 0 -2px;border-radius:50%;text-align:center}
+.one,.hol,.range{z-index:1;font-size:11px;line-height:14px}
+.dt{display:inline-block;width:max(2px,.15em);height:max(2px,.15em);margin-right:.3em;border-radius:50%;background:currentColor;vertical-align:.28em}
+.one{align-self:start;margin:0 1px 2px;padding:2px 0 2px 2px;letter-spacing:-.06em;white-space:nowrap;overflow:hidden;background:var(--b);color:var(--tx,var(--ink))}
+.hol{color:var(--red);padding-left:4px;white-space:nowrap;letter-spacing:-.06em;padding-bottom:2px}
+.range{margin:0 5px;padding-bottom:9px;position:relative;color:var(--c);white-space:nowrap}
+.range span{display:block;overflow:hidden;text-overflow:ellipsis}
+.range i{position:absolute;left:0;right:0;bottom:4px;border-top:1.5px solid}
+.range i::before{content:"";position:absolute;left:0;top:-5px;height:8px;border-left:1.5px solid}
+.range i::after{content:"";position:absolute;right:0;top:-4.5px;width:7px;height:7px;border:solid;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.prev{margin-left:0}.prev span{padding-left:5px}.prev i::before,.next i::after{display:none}.next{margin-right:0}
+ul{list-style:none;margin:8px 12px 0;padding:0}
+li{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair)}
+li time{color:var(--sub);font:14px/1.7 "DM Mono",ui-monospace,Menlo,monospace;letter-spacing:-.04em}li span{font-weight:600}li small{display:block;font-weight:400;font-size:14px;color:var(--sub)}
+.past{color:var(--sub)}.past span{font-weight:400}
+.tm{display:none}
+@media(min-width:760px){.tm{display:inline;font-variant-numeric:tabular-nums;margin-right:.35em}.one{margin-inline:4px;padding-left:5px;letter-spacing:-.03em;text-overflow:ellipsis}main{max-width:none;padding-inline:clamp(12px,2vw,36px)}.dow{font-size:clamp(14px,1.3vw,20px)}ul{columns:2;column-gap:40px}li{break-inside:avoid}.one,.hol,.range{font-size:13px;line-height:18px}.week{min-height:clamp(112px,14vh,170px);grid-template-rows:30px}.day{padding:6px 0 0 8px}.day b{font-size:14px}}
+</style>
+</head>
+<body>
+<main><header hidden><h1 id="t"></h1><p id="as"></p></header><div id="m"><p class="note">일정을 불러오는 중이에요…</p></div></main>
+<script>
+(async () => {
+const $ = (i) => document.getElementById(i), DAY = "일월화수목금토", p2 = (n) => String(n).padStart(2, "0");
+const key = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, D = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const plus = (k, n) => { const d = D(k); d.setDate(d.getDate() + n); return key(d); }, gap = (a, b) => Math.round((D(b) - D(a)) / 864e5);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), dd = (k) => `${+k.slice(5, 7)}/${+k.slice(8)} (${DAY[D(k).getDay()]})`;
+const HEX = /^#[0-9a-f]{6}$/i, sty = (e) => (HEX.test(e.c || "") ? `;--c:color-mix(in oklab,${e.c} 62%,var(--ink));--b:${e.c};--tx:${HEX.test(e.k || "") ? e.k : "#1d1d1b"}` : "");
+const fail = (t) => { $("m").innerHTML = `<p class="note">${esc(t)}</p>`; };
+
+// the page id is the last part of /p/<id>
+const id = location.pathname.split("/").filter(Boolean).pop() || "";
+if (!/^[a-z0-9]{8,40}$/.test(id)) return fail("링크가 올바르지 않아요.");
+let X;
+try {
+  const cfg = await (await fetch("/__/firebase/init.json")).json();
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/shares/${id}?key=${cfg.apiKey}`, { cache: "no-store" });
+  if (r.status == 404 || r.status == 403) return fail("공유가 끝났거나 없는 페이지예요.");
+  if (!r.ok) throw 0;
+  X = JSON.parse((await r.json()).fields.json.stringValue);
+} catch { return fail("일정을 불러오지 못했어요. 잠시 후 다시 열어주세요."); }
+
+document.documentElement.dataset.slot = String(+X.slot % 6);
+document.title = X.project + " 일정";
+$("t").textContent = X.project + " 일정"; $("as").textContent = dd(X.updated) + " 기준"; document.querySelector("header").hidden = false;
+const now = key(new Date()), H = X.holidays || {};
+const E = [...(X.events || [])].sort((p, q) => p.s.localeCompare(q.s) || (p.f > p.s) - (q.f > q.s) || !p.t - !q.t || (p.t || "").localeCompare(q.t || ""));
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+let h = "";
+const first = X.from.slice(0, 7), last = E.reduce((m, e) => (e.f > m ? e.f : m), X.from).slice(0, 7);
+for (let c = D(first + "-01"); key(c).slice(0, 7) <= last; c.setMonth(c.getMonth() + 1)) {
+  const a = key(c), z = key(new Date(c.getFullYear(), c.getMonth() + 1, 0)), M = E.filter((e) => e.s <= z && e.f >= a);
+  if (!M.length) continue;
+  h += `<section><h2 class="mast" aria-label="${c.getFullYear()}년 ${c.getMonth() + 1}월"><span>${MON[c.getMonth()]}</span><span>’${String(c.getFullYear()).slice(2)}</span></h2><div class="dow"><span class=w>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class=w>SAT</span></div><div class="grid">`;
+  for (let w = plus(a, -c.getDay()); w <= z; w = plus(w, 7)) {
+    const we = plus(w, 6), lo = w < a ? a : w, hi = we > z ? z : we, occ = [];
+    h += '<div class="week">';
+    for (let i = 0; i < 7; i++) {
+      const k = plus(w, i), out = k < a || k > z;
+      h += `<div class="day ${i == 0 || H[k] ? "sun" : ""} ${k == now ? "now" : ""}" style="grid-column:${i + 1}">${out ? "" : `<b>${k.slice(8)}</b>`}</div>`;
+      if (out) continue;
+      if (H[k]) { (occ[0] ||= Array(7).fill(0))[i] = 1; h += `<div class="hol" style="grid-row:2;grid-column:${i + 1}">${esc(H[k])}</div>`; }
+    }
+    M.filter((e) => e.s <= hi && e.f >= lo)
+      .sort((p, q) => (p.f > p.s) - (q.f > q.s) || p.s.localeCompare(q.s) || !p.t - !q.t || (p.t || "").localeCompare(q.t || ""))
+      .forEach((e) => {
+        const i = gap(w, e.s < lo ? lo : e.s), j = gap(w, e.f > hi ? hi : e.f);
+        let r = 0;
+        while ((occ[r] ||= Array(7).fill(0)).slice(i, j + 1).some(Boolean)) r++;
+        for (let x = i; x <= j; x++) occ[r][x] = 1;
+        const st = `grid-row:${r + 2};grid-column:${i + 1}/${j + 2}`;
+        h += e.f > e.s
+          ? `<div class="range ${e.s < lo ? "prev" : ""} ${e.f > hi ? "next" : ""}" style="${st}${sty(e)}"><span>${esc(e.n)}</span><i></i></div>`
+          : `<div class="one" style="${st}${sty(e)}">${e.t ? '<i class="dt"></i><span class="tm">' + esc(e.t.slice(0, 5)) + "</span>" : ""}${esc(e.n)}</div>`;
+      });
+    h += "</div>";
+  }
+  h += `</div><ul>${M.filter((e) => e.s >= a || a.slice(0, 7) == first).map((e) => `<li class="${e.f < now ? "past" : ""}"><time>${dd(e.s)}${e.f > e.s ? " → " + dd(e.f) : ""}</time><span>${e.t && e.f == e.s ? '<i class="dt"></i>' : ""}${esc(e.n)}${e.t ? `<small>${esc(e.t)}</small>` : ""}</span></li>`).join("")}</ul></section>`;
+}
+$("m").innerHTML = h || '<section><p class="note">예정된 일정이 없어요.</p></section>';
+})();
+</script>
+</body>
+</html>

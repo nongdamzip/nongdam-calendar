@@ -1,0 +1,9 @@
+{
+  "firestore": { "rules": "firestore.rules" },
+  "hosting": {
+    "public": "public",
+    "cleanUrls": true,
+    "rewrites": [{ "source": "/p/**", "destination": "/p.html" }],
+    "headers": [{ "source": "/p/**", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }, { "key": "Cache-Control", "value": "no-cache" }] }]
+  }
+}

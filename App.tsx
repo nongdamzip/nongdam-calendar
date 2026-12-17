@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, AppState, Linking, Modal, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { EntryRow } from "./src/components/EntryRow";
@@ -18,6 +18,7 @@ import * as G from "./src/lib/google";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { ensureTags, getSaved, loadSaved, save, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
+import * as SP from "./src/lib/share";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -53,6 +54,7 @@ function Home() {
   const [dayOpen, setDayOpen] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
   const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
+  const [page, setPage] = useState<{ busy: boolean; msg: string; arm: boolean }>({ busy: false, msg: "", arm: false });
   const turn = useRef(0);
 
   // ---- Google sign-in ----
@@ -91,6 +93,7 @@ function Home() {
       const list = await G.listCalendars();
       setCals(list); setActionCals(list);
       await load(cur, list);
+      SP.syncSoon(list, 300);
     } catch (e) {
       setMsg(G.why(e));
       if (e instanceof G.GErr && e.code == "auth") setSigned(false);
@@ -100,7 +103,7 @@ function Home() {
   useEffect(() => { load(cur); }, [cur]);
   useEffect(() => {
     const s = AppState.addEventListener("change", (st) => {
-      if (st == "active") { setNow(today()); load(cur); }
+      if (st == "active") { setNow(today()); load(cur); SP.syncSoon(); }
     });
     return () => s.remove();
   }, [cur, load]);
@@ -120,6 +123,8 @@ function Home() {
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
+  // keep share pages in step with what is kept on the phone
+  useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues]);
   const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
 
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
@@ -131,7 +136,7 @@ function Home() {
 
   const tick = async (e: Entry) => {
     if (e.locked) return setEdit({ open: true, entry: e });
-    try { await toggle(e); if (e.src == "google") load(cur); } catch (err) { setMsg("체크를 저장하지 못했어. " + G.why(err)); }
+    try { await toggle(e); if (e.src == "google") load(cur); SP.syncSoon(cals); } catch (err) { setMsg("체크를 저장하지 못했어. " + G.why(err)); }
   };
   const dayList = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
   const undated = shown.filter((e) => e.src == "device" && !e.s).sort((p, q) => +p.done - +q.done || (p.made || 0) - (q.made || 0));
@@ -139,6 +144,7 @@ function Home() {
   const openShare = async () => {
     const g = tag!, from = today(), to = plus(from, 183);
     setShare({ open: true, text: "", info: "일정을 모으는 중이야…" });
+    setPage({ busy: false, msg: "", arm: false });
     try {
       const gl = G.signedIn() ? (await Promise.all(cals.filter((c) => !c.hol).map((c) => G.listEvents(c, from, to)))).flat() : [];
       const all = gl.concat(itemsIn(getSaved().items, from, plus(to, -1)).filter((e) => e.s && !(e.todo && e.done))).filter((e) => e.tag == g);
@@ -248,6 +254,38 @@ function Home() {
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 16 }}>
           <View style={{ backgroundColor: t.bg, padding: 20 }}>
             <T style={{ fontSize: 28, letterSpacing: -1.2 }}>{tag} 일정 공유</T>
+            <T style={{ fontSize: 16, fontFamily: FONT.semi, marginTop: 18, marginBottom: 4 }}>공유 페이지</T>
+            {!SP.shareReady() ? (
+              <T style={{ fontSize: 14, color: t.sub }}>공유 페이지는 Firebase 설정이 끝나야 만들 수 있어 (README 참고).</T>
+            ) : tag && saved.shares[tag] ? (
+              <>
+                <T selectable style={{ fontSize: 14, color: t.blue, marginBottom: 8 }}>{SP.pageUrl(saved.shares[tag])}</T>
+                <T style={{ fontSize: 13, color: t.sub, marginBottom: 8 }}>링크를 받은 사람은 누구나 볼 수 있어. 일정을 바꾸면 이 페이지도 자동으로 바뀌고, 비공개 일정은 보이지 않아.</T>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <Btn kind="solid" label="링크 보내기" onPress={() => Share.share({ message: `${tag} 일정\n${SP.pageUrl(saved.shares[tag!])}` })} />
+                  <Btn kind="line" label="열기" onPress={() => Linking.openURL(SP.pageUrl(saved.shares[tag!]))} />
+                  <Btn kind="danger" label={page.arm ? "정말 끌까?" : "페이지 끄기"} disabled={page.busy}
+                    onPress={async () => {
+                      if (!page.arm) return setPage({ ...page, arm: true });
+                      setPage({ busy: true, msg: "", arm: false });
+                      try { await SP.closePage(tag!); setPage({ busy: false, msg: "페이지를 껐어. 예전 링크로는 더 이상 볼 수 없어.", arm: false }); }
+                      catch (e: any) { setPage({ busy: false, msg: e?.message || "페이지를 끄지 못했어.", arm: false }); }
+                    }} />
+                </View>
+              </>
+            ) : (
+              <>
+                <T style={{ fontSize: 13, color: t.sub, marginBottom: 8 }}>{tag} 일정을 달력과 목록으로 보여주는 웹 페이지를 만들어. 링크는 그대로 두고 내용만 자동으로 바뀌어.</T>
+                <Btn kind="solid" label={page.busy ? "만드는 중…" : "공유 페이지 만들기"} disabled={page.busy} style={{ alignSelf: "flex-start" }}
+                  onPress={async () => {
+                    setPage({ busy: true, msg: "", arm: false });
+                    try { await SP.openPage(tag!, cals); setPage({ busy: false, msg: "", arm: false }); }
+                    catch (e: any) { setPage({ busy: false, msg: e?.message || G.why(e), arm: false }); }
+                  }} />
+              </>
+            )}
+            {!!page.msg && <T style={{ fontSize: 14, color: t.red, marginTop: 8 }}>{page.msg}</T>}
+            <T style={{ fontSize: 16, fontFamily: FONT.semi, marginTop: 22 }}>글로 보내기</T>
             <T style={{ fontSize: 14, color: t.sub, marginVertical: 10 }}>{share.info}</T>
             <TextInput editable={false} multiline value={share.text} style={{ maxHeight: 280, minHeight: 120, fontSize: 15, lineHeight: 24, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg }} />
             <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
@@ -266,6 +304,7 @@ function Home() {
     if (src) reveal(src);
     if (k) { setSel(k); if (k.slice(0, 7) != cur.slice(0, 7)) setCur(k.slice(0, 7) + "-01"); }
     if (G.signedIn()) { setCache((c) => ({ [cur]: c[cur] })); load(k && k.slice(0, 7) != cur.slice(0, 7) ? k.slice(0, 7) + "-01" : cur); }
+    SP.syncSoon(cals, 2500);
     if (src && src != "todo" && src != "days" && src != "device") save({ calLast: src });
   }
 }

@@ -1,0 +1,144 @@
+import * as Crypto from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+import { addMonths, plus, today } from "./date";
+import * as G from "./google";
+import { Entry, itemsIn } from "./model";
+import { getSaved, save, tagIndex } from "./store";
+import { own } from "./actions";
+
+// A project's share page: the app writes the project's schedule to Firestore,
+// the page at https://<project>.web.app/p/<id> reads it (see firebase/ and README).
+const FB = { key: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "", project: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "" };
+export const shareReady = () => !!(FB.key && FB.project);
+export const pageUrl = (id: string) => `https://${FB.project}.web.app/p/${id}`;
+
+// ---- an anonymous Firebase account that owns this phone's pages ----
+type Who = { uid: string; id: string; refresh: string; exp: number };
+const WK = "firebase-owner";
+const kv = {
+  get: async (k: string) => (Platform.OS == "web" ? globalThis.localStorage?.getItem(k) ?? null : SecureStore.getItemAsync(k)),
+  set: async (k: string, v: string) => (Platform.OS == "web" ? globalThis.localStorage?.setItem(k, v) : SecureStore.setItemAsync(k, v)),
+};
+let who: Who | null = null;
+async function post(url: string, body: any) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j?.error?.message || "firebase " + r.status);
+  return j;
+}
+async function token() {
+  if (!who) {
+    const raw = await kv.get(WK);
+    who = raw ? JSON.parse(raw) : null;
+  }
+  if (who && Date.now() < who.exp) return who;
+  if (who?.refresh) {
+    const r = await post(`https://securetoken.googleapis.com/v1/token?key=${FB.key}`, { grant_type: "refresh_token", refresh_token: who.refresh });
+    who = { uid: r.user_id, id: r.id_token, refresh: r.refresh_token, exp: Date.now() + (+r.expires_in - 120) * 1000 };
+  } else {
+    const r = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.key}`, { returnSecureToken: true });
+    who = { uid: r.localId, id: r.idToken, refresh: r.refreshToken, exp: Date.now() + (+r.expiresIn - 120) * 1000 };
+  }
+  await kv.set(WK, JSON.stringify(who));
+  return who;
+}
+const docUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/shares/${id}`;
+async function putDoc(id: string, json: string) {
+  const w = await token();
+  const r = await fetch(docUrl(id), {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${w.id}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { owner: { stringValue: w.uid }, json: { stringValue: json } } }),
+  });
+  if (!r.ok) throw new Error("공유 페이지를 올리지 못했어 (" + r.status + ").");
+}
+async function dropDoc(id: string) {
+  const w = await token();
+  const r = await fetch(docUrl(id), { method: "DELETE", headers: { Authorization: `Bearer ${w.id}` } });
+  if (!r.ok && r.status != 404) throw new Error("공유 페이지를 지우지 못했어 (" + r.status + ").");
+}
+
+// ---- what the page shows ----
+export type PageEvent = { n: string; s: string; f: string; t: string; c?: string; k?: string };
+export type Page = { project: string; slot: number; updated: string; from: string; holidays: Record<string, string>; events: PageEvent[] };
+
+/** the project's schedule from the start of this month to a year on, without private entries and finished to-dos */
+export async function buildPage(tag: string, cals: G.Cal[]): Promise<Page> {
+  const from = today().slice(0, 7) + "-01", to = addMonths(from, 12);
+  let gl: Entry[] = [];
+  if (G.signedIn() && cals.length) gl = (await Promise.all(cals.map((c) => G.listEvents(c, from, to)))).flat();
+  const mine = itemsIn(getSaved().items, from, plus(to, -1)).filter((e) => e.s);
+  const holidays: Record<string, string> = {};
+  for (const e of gl) if (e.hol && e.off) holidays[e.s] = e.name;
+  const events = gl
+    .filter((e) => !e.hol)
+    .concat(mine)
+    .filter((e) => e.tag == tag && !e.priv && !(e.todo && e.done))
+    .map((e): PageEvent => {
+      const h = own(e);
+      const dark = h && (() => { const [R, g, B] = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16)); return R * 0.3 + g * 0.59 + B * 0.11 < 135; })();
+      return { n: (e.todo ? "☐ " : "") + e.name, s: e.s, f: e.f, t: e.all ? "" : `${e.st}–${e.et}`, ...(h ? { c: h, k: dark ? "#ffffff" : "#1d1d1b" } : {}) };
+    })
+    .sort((p, q) => p.s.localeCompare(q.s) || (p.t || "").localeCompare(q.t || ""));
+  return { project: tag, slot: tagIndex(tag) % 6, updated: today(), from, holidays, events };
+}
+
+const hash = (p: Page) => JSON.stringify({ ...p, updated: "" });
+
+/** make a page for a project (or keep its old one) and put its schedule there */
+export async function openPage(tag: string, cals: G.Cal[]) {
+  let id = getSaved().shares[tag];
+  if (!id) {
+    id = [...Crypto.getRandomBytes(12)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+  }
+  const p = await buildPage(tag, cals);
+  await putDoc(id, JSON.stringify(p));
+  save((s) => ({ shares: { ...s.shares, [tag]: id! }, shareHash: { ...s.shareHash, [id!]: hash(p) } }));
+  return pageUrl(id);
+}
+export async function closePage(tag: string) {
+  const id = getSaved().shares[tag];
+  if (!id) return;
+  await dropDoc(id);
+  save((s) => {
+    const shares = { ...s.shares }, shareHash = { ...s.shareHash };
+    delete shares[tag];
+    delete shareHash[id];
+    return { shares, shareHash };
+  });
+}
+
+// ---- keeping pages up to date ----
+let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = false, calsNow: G.Cal[] = [];
+/** bring every page up to date a moment from now; changes that come close together go out once */
+export function syncSoon(cals?: G.Cal[], wait = 1500) {
+  if (cals) calsNow = cals;
+  if (!shareReady() || !Object.keys(getSaved().shares).length) return;
+  clearTimeout(timer);
+  timer = setTimeout(syncNow, wait);
+}
+async function syncNow() {
+  if (running) return void (again = true);
+  // without Google (signed out, or calendars not loaded yet) a page would lose its Google events: wait
+  if (G.googleReady() && (!G.signedIn() || !calsNow.length)) return;
+  running = true;
+  try {
+    for (const [tag, id] of Object.entries(getSaved().shares)) {
+      try {
+        const p = await buildPage(tag, calsNow);
+        if (getSaved().shareHash[id] == hash(p)) continue;
+        await putDoc(id, JSON.stringify(p));
+        save((s) => ({ shareHash: { ...s.shareHash, [id]: hash(p) } }));
+      } catch {
+        // try again with the next change or the next time the app opens
+      }
+    }
+  } finally {
+    running = false;
+    if (again) {
+      again = false;
+      syncSoon();
+    }
+  }
+}
