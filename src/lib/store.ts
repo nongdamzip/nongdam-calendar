@@ -13,9 +13,10 @@ export type Saved = {
   shares: Record<string, string>; // project tag -> share page id
   shareHash: Record<string, string>; // page id -> what was last sent
   widget: string; // id of the widget's feed, "" when there is none
+  widgetG: any[]; // the Google part of the widget's feed last sent, kept for when Google is not reachable
 };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "" };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [] };
 let ready = false;
 const subs = new Set<() => void>();
 

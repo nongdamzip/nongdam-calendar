@@ -112,29 +112,44 @@ export async function closePage(tag: string) {
 }
 
 // ---- the widget's feed ----
-// What only this phone knows (to-dos, ranges, events kept on the phone, anniversaries) for the
-// coming weeks, for the Claude widget on the Home Screen, which reads Google Calendar itself.
+// The next two months as the app sees them (Google events, to-dos, ranges, events kept on the
+// phone, anniversaries), for the Claude widget on the Home Screen. The app sends it whenever it
+// runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
-export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string };
+export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; c?: string };
 export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[] };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
-export function buildFeed(): Feed {
+const asFeed = (e: Entry): FeedItem => {
+  const h = own(e);
+  return {
+    k: e.kind, n: e.name, t: e.tag, s: e.s, f: e.f, st: e.all ? "" : e.st, et: e.all ? "" : e.et,
+    ...(e.done ? { d: 1 as const } : {}), ...(e.priv ? { p: 1 as const } : {}), ...(e.kind == "ann" ? { note: annNote(e) } : {}),
+    ...(e.src == "google" ? { g: 1 as const } : {}), ...(e.hol ? { h: 1 as const } : {}), ...(h ? { c: h } : {}),
+  };
+};
+export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
   const from = today(), to = plus(from, 62), sv = getSaved();
+  let g: FeedItem[] = sv.widgetG.filter((x: FeedItem) => (x.f || x.s) >= from);
+  if (G.signedIn() && cals.length) {
+    try {
+      const gl = (await Promise.all(cals.map((c) => G.listEvents(c, from, plus(to, 1))))).flat();
+      g = gl.filter((e) => !e.hol || e.off || e.bday).map(asFeed);
+      save({ widgetG: g });
+    } catch {}
+  }
   const items = itemsIn(sv.items, from, to)
     .filter((e) => !(e.todo && e.done && e.s && e.s < from))
     .concat(annsIn(sv.anns, from, to))
-    .map((e): FeedItem => ({
-      k: e.kind, n: e.name, t: e.tag, s: e.s, f: e.f, st: e.all ? "" : e.st, et: e.all ? "" : e.et,
-      ...(e.done ? { d: 1 as const } : {}), ...(e.priv ? { p: 1 as const } : {}), ...(e.kind == "ann" ? { note: annNote(e) } : {}),
-    }))
+    .map(asFeed)
+    .concat(g)
     .sort((p, q) => (p.s || "9").localeCompare(q.s || "9") || p.st.localeCompare(q.st));
   return { v: 1, updated: today(), from, to, items };
 }
 const feedHash = (f: Feed) => JSON.stringify(f.items) + f.from;
 /** make the widget's feed (or keep the old one), fill it, and give back its code */
-export async function openWidget() {
+export async function openWidget(cals: G.Cal[]) {
   const id = getSaved().widget || newCode();
-  const f = buildFeed();
+  const f = await buildFeed(cals);
   await putDoc(id, JSON.stringify(f));
   save((s) => ({ widget: id, shareHash: { ...s.shareHash, [id]: feedHash(f) } }));
   return id;
@@ -162,7 +177,7 @@ async function syncNow() {
     const wid = getSaved().widget;
     if (wid) {
       try {
-        const f = buildFeed();
+        const f = await buildFeed(calsNow);
         if (getSaved().shareHash[wid] != feedHash(f)) {
           await putDoc(wid, JSON.stringify(f));
           save((s) => ({ shareHash: { ...s.shareHash, [wid]: feedHash(f) } }));

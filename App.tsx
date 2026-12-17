@@ -303,7 +303,7 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setWid({ ...wid, open: false })} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>위젯 연결</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯이 이 폰에만 있는 할일·구간·기념일을 읽어가는 코드야. 구글 캘린더 일정은 위젯이 직접 가져와.\n코드를 아는 사람은 앞으로 두 달 치를 볼 수 있으니 위젯을 만들 때만 써줘."}</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯이 앞으로 두 달 치 일정·할일·구간·기념일을 읽어가는 코드야. 앱을 열 때마다 위젯 내용도 새로 보내.\n코드를 아는 사람은 그 내용을 볼 수 있으니 위젯을 만들 때만 써줘."}</T>
           {saved.widget ? (
             <>
               <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
@@ -320,7 +320,7 @@ function Home() {
           ) : (
             <Btn kind="solid" label={wid.busy ? "만드는 중…" : "코드 만들기"} disabled={wid.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
               setWid({ ...wid, busy: true });
-              try { await SP.openWidget(); setWid({ open: true, busy: false, arm: false, msg: "" }); }
+              try { await SP.openWidget(cals); setWid({ open: true, busy: false, arm: false, msg: "" }); }
               catch (e: any) { setWid({ ...wid, busy: false, msg: e?.message || "만들지 못했어." }); }
             }} />
           )}
