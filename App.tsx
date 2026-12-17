@@ -54,6 +54,7 @@ function Home() {
   const [cache, setCache] = useState<Record<string, Entry[]>>({});
   const [msg, setMsg] = useState("");
   const [signed, setSigned] = useState(G.signedIn());
+  const [menu, setMenu] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
   const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
@@ -128,6 +129,7 @@ function Home() {
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues]);
+  const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };
   const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
 
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
@@ -181,20 +183,6 @@ function Home() {
             <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || (Platform.OS != "web" && !req)} onPress={() => (Platform.OS == "web" ? G.webSignIn() : prompt())} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
           )}
         </View>
-        <Bar style={{ paddingHorizontal: 8, marginBottom: 4 }}>
-          <View style={{ flexDirection: "row", gap: 6 }}>
-            {sources.map(([id, n]) => {
-              const on = !!picked?.has(id);
-              return (
-                <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  onPress={() => { const p = new Set(picked || []); p.has(id) ? p.delete(id) : p.add(id); save({ only: p.size == sources.length ? [] : [...p] }); }}
-                  style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: on ? t.ink : "transparent" }}>
-                  <T style={{ fontSize: 13, color: on ? t.bg : picked ? t.sub : t.ink, fontFamily: on ? FONT.semi : FONT.reg }}>{n}</T>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Bar>
         {tagList.length > 0 && (
           <Bar style={{ marginHorizontal: 12, marginVertical: 8 }}>
             {[["", "전체"], ...tagList.map((g) => [g, g])].map(([g, l]) => {
@@ -233,6 +221,33 @@ function Home() {
         )}
       </ScrollView>
       <Fab label="선택한 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
+      {/* the menu: which calendars are shown */}
+      <Pressable accessibilityRole="button" accessibilityLabel="보이는 캘린더 고르기" onPress={() => setMenu(true)}
+        style={{ position: "absolute", left: 16, bottom: 16 + ins.bottom, width: 60, height: 60, borderRadius: 30, backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, alignItems: "center", justifyContent: "center", gap: 5 }}>
+        {[0, 1, 2].map((i) => <View key={i} style={{ width: 22, height: 1.5, backgroundColor: t.ink }} />)}
+        {picked && <View style={{ position: "absolute", top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: t.ink }} />}
+      </Pressable>
+      <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.35)" }} onPress={() => setMenu(false)} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 16, bottom: 88 + ins.bottom, minWidth: 220, maxWidth: width - 32, maxHeight: "70%", backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink }}>
+          <ScrollView>
+            <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
+            {sources.map(([id, n]) => {
+              const on = !picked || picked.has(id);
+              return (
+                <Pressable key={id} accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={() => flip(id)}
+                  style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
+                  <View style={{ width: 22, height: 22, borderWidth: 1, borderColor: t.ink, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                    {on && <T style={{ color: t.bg, fontSize: 14, lineHeight: 18 }}>✓</T>}
+                  </View>
+                  <T style={{ fontSize: 16, color: on ? t.ink : t.sub, flexShrink: 1 }} numberOfLines={1}>{n}</T>
+                </Pressable>
+              );
+            })}
+            {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
+          </ScrollView>
+        </View>
+      </Modal>
 
       {/* the day sheet */}
       <Modal visible={dayOpen} transparent animationType="slide" onRequestClose={() => setDayOpen(false)}>
