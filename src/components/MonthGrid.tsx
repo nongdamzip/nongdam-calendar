@@ -21,7 +21,9 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }
         .sort((p, q) => +q.hol - +p.hol || ORD[p.kind] - ORD[q.kind] || p.s.localeCompare(q.s) || late(p, q) || span(q.s, q.f) - span(p.s, p.f) || p.st.localeCompare(q.st))
         .forEach((e) => {
           const i = Math.max(0, span(a, e.s)), j = Math.min(6, span(a, e.f));
-          let r = e.todo ? occ.reduce((m, o, x) => (o[i] ? x + 1 : m), 0) : 0;
+          // a to-do goes under what its day already has; a range under everything on all its days
+          const below = (a: number, b: number) => occ.reduce((m, o, x) => (o.slice(a, b + 1).some(Boolean) ? x + 1 : m), 0);
+          let r = e.kind == "range" ? below(i, j) : e.todo ? below(i, i) : 0;
           while ((occ[r] ||= Array(7).fill(0)).slice(i, j + 1).some(Boolean)) r++;
           for (let x = i; x <= j; x++) occ[r][x] = 1;
           if (r >= MAX) {

@@ -99,7 +99,8 @@ for (let c = D(first + "-01"); key(c).slice(0, 7) <= last; c.setMonth(c.getMonth
       .sort((p, q) => (p.f > p.s) - (q.f > q.s) || p.s.localeCompare(q.s) || !p.t - !q.t || (p.t || "").localeCompare(q.t || ""))
       .forEach((e) => {
         const i = gap(w, e.s < lo ? lo : e.s), j = gap(w, e.f > hi ? hi : e.f);
-        let r = 0;
+        // a range goes under everything on all its days
+        let r = e.f > e.s ? occ.reduce((m, o, x) => (o && o.slice(i, j + 1).some(Boolean) ? x + 1 : m), 0) : 0;
         while ((occ[r] ||= Array(7).fill(0)).slice(i, j + 1).some(Boolean)) r++;
         for (let x = i; x <= j; x++) occ[r][x] = 1;
         const st = `grid-row:${r + 2};grid-column:${i + 1}/${j + 2}`;

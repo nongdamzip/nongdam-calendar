@@ -121,6 +121,7 @@ export function annsIn(anns: Ann[], a: string, z: string): Entry[] {
 export const annNote = (e: Entry) => ((e.nth || 0) > 0 ? e.nth + (/생일$/.test(e.name) ? "번째" : "주년") : "기념일");
 export const annDay = (e: Entry) => (e.ann?.lunar ? `음력 ${e.ann.leap ? "윤" : ""}${e.ann.m}/${e.ann.d}` : "");
 
-export const ORD: Record<Kind, number> = { ann: -1, event: 0, range: 1, todo: 2 };
+/** order of kinds in a day: anniversaries, events, to-dos, and ranges always last */
+export const ORD: Record<Kind, number> = { ann: -1, event: 0, todo: 1, range: 2 };
 /** events with a time come first, whole-day ones after them */
 export const late = (p: Entry, q: Entry) => (p.kind == "event" && q.kind == "event" ? +p.all - +q.all : 0);
