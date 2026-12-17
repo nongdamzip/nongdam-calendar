@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { addMonths, plus, today } from "./date";
 import * as G from "./google";
-import { Entry, itemsIn } from "./model";
+import { Entry, annNote, annsIn, itemsIn } from "./model";
 import { getSaved, save, tagIndex } from "./store";
 import { own } from "./actions";
 
@@ -111,21 +111,68 @@ export async function closePage(tag: string) {
   });
 }
 
+// ---- the widget's feed ----
+// What only this phone knows (to-dos, ranges, events kept on the phone, anniversaries) for the
+// coming weeks, for the Claude widget on the Home Screen, which reads Google Calendar itself.
+// Like a share page it is read by anyone who has its code, so the code is long and random.
+export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string };
+export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[] };
+const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+export function buildFeed(): Feed {
+  const from = today(), to = plus(from, 62), sv = getSaved();
+  const items = itemsIn(sv.items, from, to)
+    .filter((e) => !(e.todo && e.done && e.s && e.s < from))
+    .concat(annsIn(sv.anns, from, to))
+    .map((e): FeedItem => ({
+      k: e.kind, n: e.name, t: e.tag, s: e.s, f: e.f, st: e.all ? "" : e.st, et: e.all ? "" : e.et,
+      ...(e.done ? { d: 1 as const } : {}), ...(e.priv ? { p: 1 as const } : {}), ...(e.kind == "ann" ? { note: annNote(e) } : {}),
+    }))
+    .sort((p, q) => (p.s || "9").localeCompare(q.s || "9") || p.st.localeCompare(q.st));
+  return { v: 1, updated: today(), from, to, items };
+}
+const feedHash = (f: Feed) => JSON.stringify(f.items) + f.from;
+/** make the widget's feed (or keep the old one), fill it, and give back its code */
+export async function openWidget() {
+  const id = getSaved().widget || newCode();
+  const f = buildFeed();
+  await putDoc(id, JSON.stringify(f));
+  save((s) => ({ widget: id, shareHash: { ...s.shareHash, [id]: feedHash(f) } }));
+  return id;
+}
+export async function closeWidget() {
+  const id = getSaved().widget;
+  if (!id) return;
+  await dropDoc(id);
+  save((s) => { const shareHash = { ...s.shareHash }; delete shareHash[id]; return { widget: "", shareHash }; });
+}
+
 // ---- keeping pages up to date ----
 let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = false, calsNow: G.Cal[] = [];
 /** bring every page up to date a moment from now; changes that come close together go out once */
 export function syncSoon(cals?: G.Cal[], wait = 1500) {
   if (cals) calsNow = cals;
-  if (!shareReady() || !Object.keys(getSaved().shares).length) return;
+  if (!shareReady() || (!Object.keys(getSaved().shares).length && !getSaved().widget)) return;
   clearTimeout(timer);
   timer = setTimeout(syncNow, wait);
 }
 async function syncNow() {
   if (running) return void (again = true);
-  // without Google (signed out, or calendars not loaded yet) a page would lose its Google events: wait
-  if (G.googleReady() && (!G.signedIn() || !calsNow.length)) return;
   running = true;
   try {
+    const wid = getSaved().widget;
+    if (wid) {
+      try {
+        const f = buildFeed();
+        if (getSaved().shareHash[wid] != feedHash(f)) {
+          await putDoc(wid, JSON.stringify(f));
+          save((s) => ({ shareHash: { ...s.shareHash, [wid]: feedHash(f) } }));
+        }
+      } catch {
+        // next time
+      }
+    }
+    // without Google (signed out, or calendars not loaded yet) a page would lose its Google events: wait
+    if (G.googleReady() && (!G.signedIn() || !calsNow.length)) return;
     for (const [tag, id] of Object.entries(getSaved().shares)) {
       try {
         const p = await buildPage(tag, calsNow);
