@@ -16,7 +16,7 @@ export function useInk() {
   return (e: Entry): Ink => {
     const h = own(e);
     if (h) return { c: mix(h, t.ink, 0.62), b: h, tx: isDarkHex(h) ? "#ffffff" : "#1d1d1b" };
-    const c = e.ann ? t.pal[3] : e.hol ? (e.off ? t.red : t.sub) : e.tag ? t.pal[slot(e.tag)] : t.ink;
+    const c = e.ann || e.bday ? t.pal[3] : e.hol ? (e.off ? t.red : t.sub) : e.tag ? t.pal[slot(e.tag)] : t.ink;
     return { c, b: back(e.tag), tx: t.ink };
   };
 }

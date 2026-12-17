@@ -130,13 +130,15 @@ export const why = (e: any) =>
 
 export type Cal = { id: string; name: string; full: string; hol: boolean; write: boolean };
 export const isHol = (id: string) => id.includes("#holiday@");
+/** Google's calendar of birthdays from Google Contacts */
+export const isBday = (id: string) => id.includes("#contacts@");
 export async function listCalendars(): Promise<Cal[]> {
   const r = await api("/users/me/calendarList", {}, { maxResults: "250" });
   return (r.items || []).map((c: any) => ({
     id: c.id,
     full: c.summaryOverride || c.summary || c.id,
-    name: isHol(c.id) ? "휴일·기념일" : (c.summaryOverride || c.summary || c.id).replace(/@.*/, ""),
-    hol: isHol(c.id),
+    name: isHol(c.id) || isBday(c.id) ? "휴일·기념일" : (c.summaryOverride || c.summary || c.id).replace(/@.*/, ""),
+    hol: isHol(c.id) || isBday(c.id),
     write: c.accessRole == "owner" || c.accessRole == "writer",
   }));
 }
@@ -199,6 +201,7 @@ export function norm(e: any, c: Cal): Entry | null {
     mid: e.recurringEventId || "", orig, recur: e.recurrence || [], rec: !!e.recurringEventId,
     colorId: e.colorId || "", hex: "",
     locked: !c.write || !!e.attendees?.length || (!!e.eventType && e.eventType !== "default"),
-    hol: c.hol, off: c.hol && /공휴일|public holiday/i.test(e.description || ""),
+    hol: c.hol, off: isHol(c.id) && /공휴일|public holiday/i.test(e.description || ""),
+    bday: isBday(c.id),
   };
 }

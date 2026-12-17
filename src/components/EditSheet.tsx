@@ -154,7 +154,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
-            <T style={{ fontSize: 14, color: t.sub }}>{x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.bday ? "구글 연락처의 생일이라 연락처에서 고쳐줘." : x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
           ) : (
             <>
               {!x?.ann && (

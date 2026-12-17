@@ -36,6 +36,7 @@ export type Entry = {
   made?: number;
   nth?: number;
   ann?: Ann;
+  bday?: boolean; // from Google's birthdays calendar
 };
 
 /** Something kept on the phone: an event, a range or a to-do. */

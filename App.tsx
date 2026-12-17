@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, AppState, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { EntryRow } from "./src/components/EntryRow";
@@ -19,7 +19,7 @@ import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { ensureTags, getSaved, loadSaved, save, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
-import { readAnns } from "./src/lib/importAnns";
+import { readAnns, vcardLines } from "./src/lib/importAnns";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -56,6 +56,9 @@ function Home() {
   const [msg, setMsg] = useState("");
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
+  const [pull, setPull] = useState(0);
+  const [fresh, setFresh] = useState(false);
+  const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
   const [dayOpen, setDayOpen] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
@@ -134,6 +137,38 @@ function Home() {
   const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };
   const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
 
+  // pull down to refresh: the native control on phones, touches on the web
+  const refresh = async () => {
+    if (fresh) return;
+    setFresh(true);
+    try {
+      setNow(today());
+      if (Platform.OS == "web" && G.expired()) return G.webSignIn(true);
+      if (G.signedIn()) await boot();
+      SP.syncSoon(cals, 300);
+    } finally { setFresh(false); }
+  };
+  const refreshRef = useRef(refresh); refreshRef.current = refresh;
+  useEffect(() => {
+    if (Platform.OS != "web") return;
+    const node: HTMLElement | null = (scroll.current as any)?.getScrollableNode?.();
+    if (!node) return;
+    let y0 = -1, d = 0;
+    const start = (e: TouchEvent) => { y0 = node.scrollTop <= 0 && e.touches.length == 1 ? e.touches[0].clientY : -1; d = 0; };
+    const move = (e: TouchEvent) => {
+      if (y0 < 0) return;
+      d = Math.max(0, e.touches[0].clientY - y0);
+      if (node.scrollTop > 0) { y0 = -1; d = 0; }
+      setPull(Math.min(90, d * 0.5));
+    };
+    const end = () => { if (y0 >= 0 && d * 0.5 >= 60) refreshRef.current(); y0 = -1; d = 0; setPull(0); };
+    node.addEventListener("touchstart", start, { passive: true });
+    node.addEventListener("touchmove", move, { passive: true });
+    node.addEventListener("touchend", end);
+    node.addEventListener("touchcancel", end);
+    return () => { node.removeEventListener("touchstart", start); node.removeEventListener("touchmove", move); node.removeEventListener("touchend", end); node.removeEventListener("touchcancel", end); };
+  }, []);
+
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
@@ -167,7 +202,15 @@ function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.isDark ? "light" : "dark"} />
-      <ScrollView contentContainerStyle={{ paddingTop: ins.top + 8, paddingBottom: 110 + ins.bottom }}>
+      {Platform.OS == "web" && (pull > 0 || fresh) && (
+        <View pointerEvents="none" style={{ position: "absolute", zIndex: 5, top: ins.top + 6 + (fresh ? 30 : pull * 0.6), left: 0, right: 0, alignItems: "center" }}>
+          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>
+            {fresh ? <ActivityIndicator color={t.ink} /> : <T style={{ fontSize: 18, transform: [{ rotate: `${pull >= 60 ? 180 : 0}deg` }] }}>↓</T>}
+          </View>
+        </View>
+      )}
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top + 8, paddingBottom: 110 + ins.bottom }}
+        refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
         {/* the month name, a rule, the year */}
         <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
@@ -259,6 +302,17 @@ function Home() {
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>생일·기념일 한꺼번에 넣기</T>
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"한 줄에 하나씩 붙여넣어줘. 이미 있는 건 건너뛰어.\n12/23 최민진 생일\n12/29 박예송 생일 1992   ← 태어난 해\n음 8/15 할머니 생신   ← 음력 (윤달은 음윤)"}</T>
+          {Platform.OS == "web" && (
+            <Btn kind="line" label="연락처 파일에서 가져오기 (.vcf)" style={{ alignSelf: "flex-start" }} onPress={() => {
+              const i = document.createElement("input");
+              i.type = "file"; i.accept = ".vcf,text/vcard,text/x-vcard"; i.multiple = true;
+              i.onchange = async () => {
+                const L = (await Promise.all([...(i.files || [])].map((f) => f.text()))).flatMap(vcardLines);
+                setImp((o) => ({ open: true, text: [o.text.trim(), ...L].filter(Boolean).join("\n"), msg: L.length ? `연락처에서 ${L.length}개를 찾았어. 확인하고 넣기를 눌러줘.` : "이 파일에는 생일이나 기념일이 없어." }));
+              };
+              i.click();
+            }} />
+          )}
           <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder="여기에 붙여넣기" placeholderTextColor={t.sub} autoCorrect={false}
             style={{ minHeight: 160, maxHeight: 320, fontSize: 15, lineHeight: 22, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg, textAlignVertical: "top" }} />
           {!!imp.msg && <T style={{ fontSize: 14, color: t.blue }}>{imp.msg}</T>}
