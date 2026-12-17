@@ -19,6 +19,7 @@ import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { ensureTags, getSaved, loadSaved, save, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
+import { readAnns } from "./src/lib/importAnns";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -55,6 +56,7 @@ function Home() {
   const [msg, setMsg] = useState("");
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
+  const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
   const [dayOpen, setDayOpen] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
   const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
@@ -245,7 +247,29 @@ function Home() {
               );
             })}
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
+            <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
+            <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
           </ScrollView>
+        </View>
+      </Modal>
+
+      {/* many anniversaries at once, pasted as lines */}
+      <Modal visible={imp.open} transparent animationType="slide" onRequestClose={() => setImp({ ...imp, open: false })}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setImp({ ...imp, open: false })} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>생일·기념일 한꺼번에 넣기</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"한 줄에 하나씩 붙여넣어줘. 이미 있는 건 건너뛰어.\n12/23 최민진 생일\n12/29 박예송 생일 1992   ← 태어난 해\n음 8/15 할머니 생신   ← 음력 (윤달은 음윤)"}</T>
+          <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder="여기에 붙여넣기" placeholderTextColor={t.sub} autoCorrect={false}
+            style={{ minHeight: 160, maxHeight: 320, fontSize: 15, lineHeight: 22, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg, textAlignVertical: "top" }} />
+          {!!imp.msg && <T style={{ fontSize: 14, color: t.blue }}>{imp.msg}</T>}
+          <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+            <Btn label="닫기" onPress={() => setImp({ ...imp, open: false })} />
+            <Btn kind="solid" label="넣기" disabled={!imp.text.trim()} onPress={() => {
+              const { out, bad, same } = readAnns(imp.text, getSaved().anns);
+              if (out.length) { save((s) => ({ anns: [...s.anns, ...out] })); reveal("days"); }
+              setImp({ open: true, text: bad.join("\n"), msg: `${out.length}개 넣었어.` + (same ? ` 이미 있는 ${same}개는 건너뛰었어.` : "") + (bad.length ? ` 읽지 못한 ${bad.length}줄은 남겨뒀어. 고쳐서 다시 넣어줘.` : "") });
+            }} />
+          </View>
         </View>
       </Modal>
 

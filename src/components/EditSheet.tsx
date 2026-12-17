@@ -72,7 +72,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? "device" : cal, color: col, R, ann: an });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? "device" : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : "device") : cal, color: col, R, ann: an });
 
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
@@ -255,7 +255,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
                 {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
               </View>
-              {!isTodo && !isAnn && (
+              {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>구간은 이 폰에만 저장돼. 구글 캘린더에는 올리지 않아.</T>}
+              {!isTodo && !isAnn && kind != "range" && (
                 <>
                   <Label>저장할 캘린더</Label>
                   <View style={{ gap: 6 }}>

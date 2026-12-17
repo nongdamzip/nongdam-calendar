@@ -6,7 +6,7 @@ import { FONT, useTheme } from "../lib/theme";
 import { Lock, useInk } from "./ink";
 import { T } from "./ui";
 
-const MAX = 5, HEAD = 26, ONE = 17, RANGE = 25;
+const MAX = 5, HEAD = 26, ONE = 17, RANGE = 17;
 
 /** the month: weeks of seven days with each entry drawn across the days it covers */
 export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void }) {
@@ -66,13 +66,14 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }
             );
             if (e.kind == "range")
               return (
-                <View key={e.id + e.cal} pointerEvents="none" style={[box, { paddingLeft: from ? 0 : 5, paddingRight: to ? 0 : 5 }]}>
-                  <T numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, color: c.c, paddingLeft: from ? 5 : 0 }}>
+                <View key={e.id + e.cal} pointerEvents="none" style={[box, { flexDirection: "row", alignItems: "center", height: 15, paddingLeft: from ? 0 : 3, paddingRight: to ? 0 : 4 }]}>
+                  {/* the name sits on the line where it starts; the line runs on after it */}
+                  {from && <View style={{ width: 6, height: 1.5, backgroundColor: c.c }} />}
+                  <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 11, lineHeight: 15, letterSpacing: -0.4, color: c.c, paddingHorizontal: 3, paddingLeft: from ? 3 : 0 }}>
                     {e.priv && e.tag ? <Lock color={c.c} /> : null}{lab}
                   </T>
-                  <View style={{ height: 8, justifyContent: "center" }}>
+                  <View style={{ flex: 1, minWidth: 8, height: 8, justifyContent: "center" }}>
                     <View style={{ height: 1.5, backgroundColor: c.c }} />
-                    {!from && <View style={{ position: "absolute", left: 0, top: 0, height: 8, width: 1.5, backgroundColor: c.c }} />}
                     {!to && <View style={{ position: "absolute", right: 1, top: 0.6, width: 7, height: 7, borderTopWidth: 1.5, borderRightWidth: 1.5, borderColor: c.c, transform: [{ rotate: "45deg" }] }} />}
                   </View>
                 </View>
