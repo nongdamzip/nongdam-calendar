@@ -117,7 +117,7 @@ export async function closePage(tag: string) {
 // runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
 export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; c?: string };
-export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[] };
+export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const asFeed = (e: Entry): FeedItem => {
   const h = own(e);
@@ -143,9 +143,11 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
     .map(asFeed)
     .concat(g)
     .sort((p, q) => (p.s || "9").localeCompare(q.s || "9") || p.st.localeCompare(q.st));
-  return { v: 1, updated: today(), from, to, items };
+  // each project's colour slot, as the month shows it
+  const slots = Object.fromEntries([...new Set(items.map((x) => x.t).filter(Boolean))].map((t) => [t, tagIndex(t) % 6]));
+  return { v: 1, updated: today(), from, to, items, slots };
 }
-const feedHash = (f: Feed) => JSON.stringify(f.items) + f.from;
+const feedHash = (f: Feed) => JSON.stringify(f.items) + JSON.stringify(f.slots) + f.from;
 /** make the widget's feed (or keep the old one), fill it, and give back its code */
 export async function openWidget(cals: G.Cal[]) {
   const id = getSaved().widget || newCode();
