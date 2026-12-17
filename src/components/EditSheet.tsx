@@ -1,0 +1,328 @@
+import React, { useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Scope, Vals, own, remove, saveEntry, seriesOf } from "../lib/actions";
+import { DAY, dow, key, plus, span } from "../lib/date";
+import { Cal, why } from "../lib/google";
+import { Entry, KIND, Kind, annOn } from "../lib/model";
+import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
+import { useSaved } from "../lib/store";
+import { FONT, SW, useTheme } from "../lib/theme";
+import { useBack } from "./ink";
+import { Bar, Btn, Field, Label, Seg, T, When } from "./ui";
+
+const HINT: Record<Kind, string> = { ann: "엄마 생신", range: "프리프로덕션", todo: "콘티 정리", event: "연출 미팅" };
+type Ask = { title: string; opts: Partial<Record<Scope, string>>; run: (w: Scope) => Promise<void> } | null;
+
+export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { open: boolean; entry: Entry | null; sel: string; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {
+  const t = useTheme();
+  const ins = useSafeAreaInsets();
+  const back = useBack();
+  const { tags, calLast } = useSaved();
+  const write = cals.filter((c) => !c.hol && c.write);
+  const [kind, setKind] = useState<Kind>("event");
+  const [name, setName] = useState("");
+  const [tg, setTg] = useState("");
+  const [s, setS] = useState(sel);
+  const [f, setF] = useState(sel);
+  const [all, setAll] = useState(false);
+  const [st, setSt] = useState("10:00");
+  const [et, setEt] = useState("11:00");
+  const [priv, setPriv] = useState(false);
+  const [cal, setCal] = useState("device");
+  const [col, setCol] = useState("");
+  const [R, setR] = useState<Rule>(newR());
+  const [R0, setR0] = useState("");
+  const [an, setAn] = useState({ m: 1, d: 1, y: 0, lunar: false, leap: false });
+  const [bad, setBad] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [arm, setArm] = useState(false);
+  const [ask, setAsk] = useState<Ask>(null);
+  const [series, setSeries] = useState<Awaited<ReturnType<typeof seriesOf>> | null>(null);
+  const turn = useRef(0);
+  const x = entry;
+  const ro = !!x && ((x.hol && !x.ann) || x.locked);
+
+  useEffect(() => {
+    if (!open) return;
+    const my = ++turn.current;
+    setBad(""); setErr(""); setArm(false); setBusy(false); setSeries(null); setAsk(null);
+    const e = x;
+    const dc = write.some((c) => c.id == calLast) ? calLast : write[0]?.id || "device";
+    setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
+    setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : false);
+    setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
+    setCal(e ? (e.src == "google" ? e.cal : "device") : dc); setCol(e ? own(e) : "");
+    const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
+    setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
+    const r = e?.rec ? newR() : parseR(e?.recur, e?.s || sel);
+    setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
+    if (e?.rec && !((e.hol && !e.ann) || e.locked))
+      seriesOf(e).then((m) => {
+        if (turn.current != my) return;
+        setSeries(m); setR({ ...m.o, d: [...m.o.d] }); setR0(buildR(e.s, e.all, m.o));
+      }).catch(() => {});
+  }, [open, x]);
+
+  const pickKind = (k: Kind) => {
+    setKind(k);
+    if (!x) { setAll(k != "event"); setPriv(k == "todo"); }
+    if (k == "range" && !(f > s) && s) setF(plus(s, 1));
+    if (k != "todo" && !s) setS(sel);
+  };
+  const isTodo = kind == "todo", isAnn = kind == "ann";
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? "device" : cal, color: col, R, ann: an });
+
+  const fail = (id: string) => { setBad(id); setErr(""); };
+  const run = async (fn: () => Promise<void>, z: string, src: string) => {
+    setBusy(true); setErr("");
+    try { await fn(); onSaved(z, src); onClose(); }
+    catch (e: any) { setErr(e?.message == "keep" ? "구글에서 특별하게 만든 반복이라 이날부터만 바꿀 수 없어. 구글 캘린더에서 바꿔줘." : why(e)); }
+    finally { setBusy(false); }
+  };
+
+  const submit = () => {
+    const V = vals();
+    if (!V.name) return fail("name");
+    if (isAnn) {
+      if (an.y && !(an.y >= 1900 && an.y <= 2100)) return fail("year");
+      return run(() => saveEntry(x, V), "", "days");
+    }
+    if (!s && (!isTodo || R.f)) return fail("start");
+    if (!isTodo && V.cal != "device" && !write.some((c) => c.id == V.cal)) return setErr("저장할 구글 캘린더가 없어.");
+    if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
+    if (R.f && R.f != "KEEP") {
+      if (R.e == "until" && !(R.until >= s)) return fail("until");
+      const d = days(s, R);
+      const gap = R.f == "DAILY" ? R.n : R.f == "WEEKLY" ? (d.length > 1 ? Math.min(...d.map((v, i) => (i ? v - d[i - 1] : v + 7 * R.n - d[d.length - 1]))) : 7 * R.n) : R.f == "MONTHLY" ? 28 * R.n : 365;
+      if (kind == "range" && span(s, V.f) >= gap) return fail("n");
+    }
+    const src = isTodo ? "todo" : V.cal;
+    if (!x?.rec) return run(() => saveEntry(x, V, "one", R0), V.s, src);
+    // one day of a series: ask which part the change is for
+    const ch = { name: V.name != x.name, g: V.tag != x.tag, all: V.all != x.all, pv: priv != x.priv, col: col != own(x), c: V.cal != (x.src == "google" ? x.cal : "device"), s: s != x.s,
+      len: span(s, V.f) != span(x.s, x.all ? x.f : x.re), time: !V.all && (st != x.st || et != x.et), kind: kind != x.kind, rule: buildR(x.s, x.all, R) != R0 };
+    if (!Object.values(ch).some(Boolean)) return onClose();
+    const keep = series?.o.f == "KEEP", w = isTodo || x.src == "device" ? "할일" : "일정";
+    setAsk({
+      title: `반복 ${w} 수정`,
+      opts: { ...(ch.rule ? {} : { one: "" }), ...(keep ? {} : { from: "" }), all: ch.rule || ch.s ? "하나씩 따로 고친 날짜는 원래대로 돌아와" : "" },
+      run: (w) => run(() => saveEntry(x, V, w, R0), V.s, src),
+    });
+  };
+  const del = () => {
+    if (!x) return;
+    if (x.rec)
+      return setAsk({ title: `반복 ${x.todo ? "할일" : "일정"} 삭제`, opts: { one: "", ...(series?.o.f == "KEEP" ? {} : { from: "" }), all: "" }, run: (w) => run(() => remove(x, w), x.s, "") });
+    if (!arm) return setArm(true);
+    run(() => remove(x), x.s, "");
+  };
+
+  // ---- repeat ----
+  const rs = s || sel;
+  const rset = (p: Partial<Rule>) => setR((r) => {
+    const n = { ...r, ...p };
+    if (n.m == "nth" && nth(rs) > 4) n.m = "last";
+    if (n.m == "last" && !isLast(rs)) n.m = "nth";
+    return n;
+  });
+  const rsum = () => {
+    if (!s) return "";
+    if (R.f == "KEEP") return "구글에서 만든 반복 방식을 그대로 둘게. 다른 걸 고르면 새 방식으로 바뀌어.";
+    if (!R.f) return "";
+    const ev = R.n == 1 ? { DAILY: "매일", WEEKLY: "매주", MONTHLY: "매월", YEARLY: "매년" }[R.f] : `${R.n}${UNIT[R.f]}마다`, w = DAY[dow(s)] + "요일";
+    const on = R.f == "WEEKLY" ? " " + days(s, R).map((i) => DAY[i]).join("·") : R.f == "MONTHLY" ? " " + (R.m == "day" ? +s.slice(8) + "일" : (R.m == "last" ? "마지막" : ORDK[nth(s)]) + " " + w) : R.f == "YEARLY" ? ` ${+s.slice(5, 7)}월 ${+s.slice(8)}일` : "";
+    const to = R.e == "count" ? `, 모두 ${R.count}번` : R.e == "until" && R.until ? `, ${+R.until.slice(0, 4)}년 ${+R.until.slice(5, 7)}월 ${+R.until.slice(8)}일까지` : ", 계속";
+    const fs = first(s, R);
+    return ev + on + to + (fs != s ? ` (첫 일정 ${+fs.slice(5, 7)}/${+fs.slice(8)} ${DAY[dow(fs)]})` : "") + (R.f == "MONTHLY" && R.m == "day" && +s.slice(8) > 28 ? `. ${+s.slice(8)}일이 없는 달은 건너뛰어.` : "");
+  };
+  const showRep = !isAnn && !!s && !(x?.rec && !series);
+
+  // ---- anniversary ----
+  const annNext = () => {
+    const t0 = key(new Date()), y = +t0.slice(0, 4);
+    const k = [y - 1, y, y + 1, y + 2].map((y) => annOn(an, y)).find((k) => k && k >= t0);
+    return k ? `다음 날짜는 ${+k.slice(0, 4)}년 ${+k.slice(5, 7)}월 ${+k.slice(8)}일 ${DAY[dow(k)]}요일` : "";
+  };
+  const dmax = an.lunar ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][an.m - 1];
+
+  const box = { borderColor: t.red, borderWidth: 2 };
+  return (
+    <Modal visible={open} animationType="slide" presentationStyle={Platform.OS == "ios" ? "pageSheet" : undefined} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: t.bg }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
+          <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
+          {ro ? (
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
+          ) : (
+            <>
+              {!x?.ann && (
+                <Seg items={(x?.rec ? ["event", "range", "todo"] : ["event", "range", "todo", "ann"]).map((k) => [k as Kind, KIND[k as Kind]])} on={(k) => k == kind} pick={pickKind} />
+              )}
+              <Label>제목</Label>
+              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setName(v); setBad(""); }} placeholder={HINT[kind]} autoFocus={!x} returnKeyType="done" />
+              {isAnn ? (
+                <>
+                  <Seg style={{ marginTop: 14 }} items={[[0, "양력"], [1, "음력"]]} on={(v) => !!v == an.lunar} pick={(v) => setAn({ ...an, lunar: !!v, d: Math.min(an.d, v ? 30 : an.d) })} />
+                  <Label>월</Label>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <Chip key={m} on={an.m == m} label={`${m}`} onPress={() => setAn({ ...an, m, d: Math.min(an.d, an.lunar ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]) })} w="15%" />)}
+                  </View>
+                  <Label>일</Label>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+                    {Array.from({ length: dmax }, (_, i) => i + 1).map((d) => <Chip key={d} on={an.d == d} label={`${d}`} onPress={() => setAn({ ...an, d })} w="12.5%" />)}
+                  </View>
+                  {an.lunar && <Check label="윤달" value={an.leap} set={(v) => setAn({ ...an, leap: v })} />}
+                  <Label>태어난 해, 시작한 해</Label>
+                  <Field bad={bad == "year"} keyboardType="number-pad" value={an.y ? String(an.y) : ""} onChangeText={(v) => setAn({ ...an, y: parseInt(v) || 0 })} placeholder="모르면 비워둬" />
+                  <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{annNext()}</T>
+                </>
+              ) : (
+                <>
+                  <Label>프로젝트 태그</Label>
+                  <Field value={tg} onChangeText={setTg} placeholder="없으면 비워둬" />
+                  {Object.keys(tags).length > 0 && (
+                    <Bar style={{ marginTop: 8 }}>
+                      {Object.keys(tags).map((g) => (
+                        <Pressable key={g} onPress={() => setTg(tg == g ? "" : g)} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", backgroundColor: back(g), borderBottomWidth: tg == g ? 4 : 0, borderColor: t.ink }}>
+                          <T style={{ fontSize: 14 }}>{g}</T>
+                        </Pressable>
+                      ))}
+                    </Bar>
+                  )}
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Label>{kind == "range" ? "시작일" : "날짜"}</Label>
+                      {isTodo && !s ? <Btn label="날짜 정하기" kind="line" onPress={() => setS(sel)} /> : <When label="날짜" mode="date" value={s} bad={bad == "start"} onChange={(v) => { setS(v); setBad(""); if (kind == "range" && f <= v) setF(plus(v, 1)); }} />}
+                    </View>
+                    {kind == "range" && (
+                      <View style={{ flex: 1 }}>
+                        <Label>종료일</Label>
+                        <When label="종료일" mode="date" value={f} bad={bad == "end"} onChange={(v) => { setF(v); setBad(""); }} />
+                      </View>
+                    )}
+                  </View>
+                  {isTodo && !!s && !x?.rec && <Btn label="날짜 없이 두기" onPress={() => { setS(""); setR(newR()); }} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue, fontSize: 14 }} />}
+                  {!isTodo && <Check label="종일" value={all} set={setAll} />}
+                  {!isTodo && !all && (
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={setSt} /></View>
+                      <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} onChange={setEt} /></View>
+                    </View>
+                  )}
+                  {showRep && (
+                    <>
+                      <Label>반복</Label>
+                      <Seg items={[...(R.f == "KEEP" || R0 == "KEEP" ? [["KEEP", "그대로"]] : []), ["", "안 함"], ["DAILY", "매일"], ["WEEKLY", "매주"], ["MONTHLY", "매월"], ["YEARLY", "매년"]] as [Rule["f"], string][]}
+                        on={(v) => R.f == v} pick={(v) => rset({ f: v })} />
+                      {R.f && R.f != "KEEP" ? (
+                        <View style={{ gap: 8, marginTop: 8 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <Field bad={bad == "n"} style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.n)} onChangeText={(v) => rset({ n: Math.min(99, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 간격" />
+                            <T>{UNIT[R.f]}마다</T>
+                          </View>
+                          {R.f == "WEEKLY" && (
+                            <>
+                              <Seg items={[...DAY].map((l, i) => [i, l] as [number, string])} on={(i) => days(rs, R).includes(i)}
+                                pick={(i) => { let d = [...days(rs, R)]; d = d.includes(i) ? d.filter((v) => v != i) : [...d, i].sort(); if (d.length) rset({ d, auto: false }); }} />
+                              <Seg items={[[5, "평일만"], [2, "주말만"]]} on={(v) => days(rs, R).join() == (v == 5 ? "1,2,3,4,5" : "0,6")} pick={(v) => rset({ d: v == 5 ? [1, 2, 3, 4, 5] : [0, 6], auto: false })} />
+                            </>
+                          )}
+                          {R.f == "MONTHLY" && (
+                            <Seg items={[["day", +rs.slice(8) + "일"], ...(nth(rs) < 5 ? [["nth", `${ORDK[nth(rs)]} ${DAY[dow(rs)]}요일`]] : []), ...(isLast(rs) ? [["last", `마지막 ${DAY[dow(rs)]}요일`]] : [])] as [Rule["m"], string][]}
+                              on={(v) => R.m == v} pick={(m) => rset({ m })} />
+                          )}
+                          <Seg items={[["never", "계속"], ["until", "날짜까지"], ["count", "횟수만큼"]]} on={(v) => R.e == v}
+                            pick={(e) => rset({ e: e as Rule["e"], ...(e == "until" && !R.until ? { until: plus(rs, R.f == "DAILY" ? 30 : R.f == "WEEKLY" ? 90 : 365) } : {}) })} />
+                          {R.e == "until" && <When label="반복 종료일" mode="date" value={R.until} bad={bad == "until"} onChange={(until) => rset({ until })} />}
+                          {R.e == "count" && (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                              <Field style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.count)} onChangeText={(v) => rset({ count: Math.min(500, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 횟수" />
+                              <T>번</T>
+                            </View>
+                          )}
+                        </View>
+                      ) : null}
+                      {!!rsum() && <T style={{ fontSize: 14, color: t.sub, marginTop: 10, lineHeight: 20 }}>{rsum()}</T>}
+                    </>
+                  )}
+                  <Check label="비공개" value={priv} set={setPriv} />
+                </>
+              )}
+              <Label>색</Label>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
+                {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
+              </View>
+              {!isTodo && !isAnn && (
+                <>
+                  <Label>저장할 캘린더</Label>
+                  <View style={{ gap: 6 }}>
+                    {[...write.map((c) => [c.id, c.full]), ["device", "내 폰 (구글에 올리지 않음)"]].map(([id, n]) => (
+                      <Pressable key={id} onPress={() => setCal(id)} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
+                        <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
+                        <T style={{ fontSize: 15, flex: 1, fontFamily: cal == id ? FONT.semi : FONT.reg }}>{n}</T>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              )}
+              {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 폰에 저장되고 구글 캘린더에서는 지워져.</T>}
+            </>
+          )}
+          {x?.link?.startsWith("https://") && <Btn label="구글 캘린더에서 열기" onPress={() => Linking.openURL(x.link!)} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue }} />}
+          <View style={{ height: 24 }} />
+        </ScrollView>
+        <View style={{ borderTopWidth: 1, borderColor: t.hair, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + ins.bottom, backgroundColor: t.bg }}>
+          {!!err && <T accessibilityRole="alert" style={{ fontSize: 14, color: t.red, marginBottom: 8 }}>{err}</T>}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {x && !ro && <Btn kind="danger" label={arm ? "정말 삭제할까?" : "삭제"} onPress={del} disabled={busy} style={{ paddingLeft: 0 }} />}
+            <View style={{ flex: 1 }} />
+            <Btn label="닫기" onPress={onClose} />
+            {!ro && <Btn kind="solid" label={busy ? "처리 중…" : "저장"} onPress={submit} disabled={busy} style={{ minWidth: 76 }} />}
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+      <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => setAsk(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", alignItems: "center", justifyContent: "center" }} onPress={() => setAsk(null)}>
+          <Pressable style={{ width: 320, backgroundColor: t.bg, padding: 20, paddingBottom: 8 }}>
+            <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 8 }}>{ask?.title}</T>
+            {ask && (Object.keys(ask.opts) as Scope[]).map((w) => {
+              const n = x?.todo ? "할일" : "일정";
+              const l = { one: `이 ${n}에만`, from: `이 ${n}부터 전부`, all: `${n} 전부` }[w];
+              return (
+                <Pressable key={w} onPress={() => { const a = ask; setAsk(null); a.run(w); }} style={{ minHeight: 54, paddingVertical: 8, borderTopWidth: 1, borderColor: t.hair, justifyContent: "center" }}>
+                  <T style={{ fontSize: 17 }}>{l}</T>
+                  {!!ask.opts[w] && <T style={{ fontSize: 13, color: t.sub }}>{ask.opts[w]}</T>}
+                </Pressable>
+              );
+            })}
+            <Btn label="취소" onPress={() => setAsk(null)} style={{ borderTopWidth: 1, borderColor: t.hair }} textStyle={{ color: t.sub }} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </Modal>
+  );
+}
+
+const sw = { width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
+
+function Chip({ on, label, onPress, w }: { on: boolean; label: string; onPress: () => void; w: `${number}%` }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} style={{ width: w, minHeight: 38, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.ink : t.soft }}>
+      <T style={{ fontSize: 14, color: on ? t.bg : t.ink }}>{label}</T>
+    </Pressable>
+  );
+}
+function Check({ label, value, set }: { label: string; value: boolean; set: (v: boolean) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48, marginTop: 6 }}>
+      <T>{label}</T>
+      <Switch value={value} onValueChange={set} trackColor={{ true: t.ink, false: t.hair }} thumbColor={Platform.OS == "android" ? t.bg : undefined} accessibilityLabel={label} />
+    </View>
+  );
+}

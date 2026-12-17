@@ -1,0 +1,104 @@
+import React, { useMemo } from "react";
+import { Pressable, View } from "react-native";
+import { plus, span } from "../lib/date";
+import { Entry, ORD, late } from "../lib/model";
+import { FONT, useTheme } from "../lib/theme";
+import { Lock, useInk } from "./ink";
+import { T } from "./ui";
+
+const MAX = 5, HEAD = 26, ONE = 17, RANGE = 25;
+
+/** the month: weeks of seven days with each entry drawn across the days it covers */
+export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void }) {
+  const t = useTheme();
+  const ink = useInk();
+  const W = useMemo(() => {
+    return Array.from({ length: weeks }, (_, w) => {
+      const a = plus(start, w * 7), z = plus(a, 6);
+      const occ: number[][] = [], more = Array(7).fill(0), placed: { e: Entry; r: number; i: number; j: number }[] = [];
+      evs
+        .filter((e) => e.s && e.s <= z && e.f >= a)
+        .sort((p, q) => +q.hol - +p.hol || ORD[p.kind] - ORD[q.kind] || p.s.localeCompare(q.s) || late(p, q) || span(q.s, q.f) - span(p.s, p.f) || p.st.localeCompare(q.st))
+        .forEach((e) => {
+          const i = Math.max(0, span(a, e.s)), j = Math.min(6, span(a, e.f));
+          let r = e.todo ? occ.reduce((m, o, x) => (o[i] ? x + 1 : m), 0) : 0;
+          while ((occ[r] ||= Array(7).fill(0)).slice(i, j + 1).some(Boolean)) r++;
+          for (let x = i; x <= j; x++) occ[r][x] = 1;
+          if (r >= MAX) {
+            for (let x = i; x <= j; x++) more[x]++;
+            return;
+          }
+          placed.push({ e, r, i, j });
+        });
+      const rows = Math.min(MAX, occ.length);
+      const h = Array.from({ length: rows }, (_, r) => (placed.some((p) => p.r == r && p.e.kind == "range") ? RANGE : ONE));
+      const top = h.map((_, r) => HEAD + h.slice(0, r).reduce((s, x) => s + x, 0));
+      const height = Math.max(92, HEAD + h.reduce((s, x) => s + x, 0) + (more.some(Boolean) ? ONE : 0) + 8);
+      return { a, z, placed, more, top, height, bottom: HEAD + h.reduce((s, x) => s + x, 0) };
+    });
+  }, [start, weeks, evs]);
+
+  const pct = (n: number) => `${(n / 7) * 100}%` as const;
+  return (
+    <View style={{ marginHorizontal: 12 }}>
+      {W.map(({ a, z, placed, more, top, height, bottom }) => (
+        <View key={a} style={{ height }}>
+          {Array.from({ length: 7 }, (_, i) => {
+            const k = plus(a, i), out = k.slice(0, 7) != cur.slice(0, 7), red = i == 0 || offs.has(k);
+            return (
+              <Pressable key={k} onPress={() => onDay(k)} accessibilityRole="button" accessibilityLabel={`${+k.slice(5, 7)}월 ${+k.slice(8)}일`}
+                style={{ position: "absolute", top: 0, bottom: 0, left: pct(i), width: pct(1), paddingTop: 3, paddingLeft: 4, backgroundColor: k == sel ? t.soft : "transparent" }}>
+                <View style={k == now ? { width: 22, height: 22, borderRadius: 11, backgroundColor: t.sunc, alignItems: "center", justifyContent: "center", marginTop: -2, marginLeft: -2 } : null}>
+                  <T style={{ fontFamily: FONT.mono, fontSize: 12, lineHeight: 18, color: k == now ? "#1d1d1b" : red ? t.red : t.ink, opacity: out ? 0.45 : 1 }}>{k.slice(8)}</T>
+                </View>
+              </Pressable>
+            );
+          })}
+          {placed.map(({ e, r, i, j }) => {
+            const c = ink(e), from = e.s < a, to = e.f > z;
+            const box = { position: "absolute" as const, top: top[r], left: pct(i), width: pct(j - i + 1), paddingHorizontal: 1 };
+            const lab = (
+              <>
+                {e.kind == "event" && !e.all ? "· " : ""}
+                {e.tag && (!tag || !e.name) ? <T style={{ fontFamily: FONT.bold, fontSize: 11, color: e.hol || e.todo || e.kind == "range" ? c.c : c.tx }}>{e.tag} </T> : null}
+                {e.name}
+              </>
+            );
+            if (e.kind == "range")
+              return (
+                <View key={e.id + e.cal} pointerEvents="none" style={[box, { paddingLeft: from ? 0 : 5, paddingRight: to ? 0 : 5 }]}>
+                  <T numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, color: c.c, paddingLeft: from ? 5 : 0 }}>
+                    {e.priv && e.tag ? <Lock color={c.c} /> : null}{lab}
+                  </T>
+                  <View style={{ height: 8, justifyContent: "center" }}>
+                    <View style={{ height: 1.5, backgroundColor: c.c }} />
+                    {!from && <View style={{ position: "absolute", left: 0, top: 0, height: 8, width: 1.5, backgroundColor: c.c }} />}
+                    {!to && <View style={{ position: "absolute", right: 1, top: 0.6, width: 7, height: 7, borderTopWidth: 1.5, borderRightWidth: 1.5, borderColor: c.c, transform: [{ rotate: "45deg" }] }} />}
+                  </View>
+                </View>
+              );
+            if (e.todo)
+              return (
+                <View key={e.id + e.cal} pointerEvents="none" style={[box, { flexDirection: "row", alignItems: "center", height: 15, marginTop: 1 }]}>
+                  <View style={{ width: 9, height: 9, borderWidth: 1.5, borderColor: c.c, backgroundColor: e.done ? c.c : "transparent", marginLeft: 2, marginRight: 2 }} />
+                  <T numberOfLines={1} style={{ flex: 1, fontSize: 11, lineHeight: 14, letterSpacing: -0.6, color: e.done ? t.sub : t.ink, textDecorationLine: e.done ? "line-through" : "none" }}>{lab}</T>
+                </View>
+              );
+            return (
+              <View key={e.id + e.cal} pointerEvents="none" style={box}>
+                <T numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, letterSpacing: -0.6, paddingLeft: e.hol ? 0 : 2, color: e.hol ? c.c : c.tx, backgroundColor: e.hol ? "transparent" : c.b, overflow: "hidden" }}>
+                  {e.priv && e.tag ? <Lock color={c.tx} /> : null}{lab}
+                </T>
+              </View>
+            );
+          })}
+          {more.map((n, i) =>
+            n ? (
+              <T key={i} pointerEvents="none" style={{ position: "absolute", top: bottom, left: pct(i), width: pct(1), textAlign: "center", fontSize: 11, color: t.sub }}>+{n}</T>
+            ) : null,
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}

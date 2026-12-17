@@ -1,20 +1,282 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { DMMono_400Regular } from "@expo-google-fonts/dm-mono";
+import { InterTight_300Light, InterTight_400Regular, InterTight_600SemiBold, InterTight_700Bold, useFonts } from "@expo-google-fonts/inter-tight";
+import * as Clipboard from "expo-clipboard";
+import * as Google from "expo-auth-session/providers/google";
+import { StatusBar } from "expo-status-bar";
+import * as WebBrowser from "expo-web-browser";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Modal, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { EditSheet } from "./src/components/EditSheet";
+import { EntryRow } from "./src/components/EntryRow";
+import { useBack } from "./src/components/ink";
+import { MonthGrid } from "./src/components/MonthGrid";
+import { Bar, Btn, Fab, T } from "./src/components/ui";
+import { setCals as setActionCals, toggle } from "./src/lib/actions";
+import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
+import * as G from "./src/lib/google";
+import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
+import { ensureTags, getSaved, loadSaved, save, useSaved } from "./src/lib/store";
+import { FONT, useTheme } from "./src/lib/theme";
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function App() {
+  const [fonts] = useFonts({ InterTight_300Light, InterTight_400Regular, InterTight_600SemiBold, InterTight_700Bold, DMMono_400Regular });
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    Promise.all([loadSaved(), G.loadToken()]).finally(() => setReady(true));
+  }, []);
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
+    <SafeAreaProvider>
+      {fonts && ready ? <Home /> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator /></View>}
+    </SafeAreaProvider>
+  );
+}
+
+const srcOf = (e: Entry) => (e.ann || e.hol ? "days" : e.src == "device" ? (e.todo ? "todo" : "device") : e.cal);
+
+function Home() {
+  const t = useTheme();
+  const ins = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const back = useBack();
+  const saved = useSaved();
+  const [now, setNow] = useState(today());
+  const [sel, setSel] = useState(now);
+  const [cur, setCur] = useState(now.slice(0, 7) + "-01");
+  const [tag, setTag] = useState<string | null>(null);
+  const [cals, setCals] = useState<G.Cal[]>([]);
+  const [cache, setCache] = useState<Record<string, Entry[]>>({});
+  const [msg, setMsg] = useState("");
+  const [signed, setSigned] = useState(G.signedIn());
+  const [dayOpen, setDayOpen] = useState(false);
+  const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
+  const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
+  const turn = useRef(0);
+
+  // ---- Google sign-in ----
+  const [req, res, prompt] = Google.useAuthRequest({
+    iosClientId: G.CLIENT.ios || undefined,
+    androidClientId: G.CLIENT.android || undefined,
+    webClientId: G.CLIENT.web || undefined,
+    clientId: G.clientId() || "none",
+    scopes: G.SCOPES,
+    extraParams: { access_type: "offline", prompt: "consent" },
+  });
+  useEffect(() => {
+    if (res?.type != "success" || !res.authentication) return;
+    const a = res.authentication;
+    fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${a.accessToken}` } })
+      .then((r) => r.json()).catch(() => ({}))
+      .then((u) => G.setToken(a, u?.email))
+      .then(() => { setSigned(true); boot(); });
+  }, [res]);
+
+  // ---- loading ----
+  const load = useCallback(async (c0: string, list = cals) => {
+    if (!G.signedIn() || !list.length) return;
+    const my = ++turn.current, [s, n] = gridRange(c0);
+    const out = await Promise.allSettled(list.map((c) => G.listEvents(c, s, plus(s, n * 7))));
+    if (my != turn.current) return;
+    const bad = out.find((r) => r.status == "rejected") as PromiseRejectedResult | undefined;
+    setCache((old) => ({ ...old, [c0]: out.flatMap((r, i) => (r.status == "fulfilled" ? r.value : (old[c0] || []).filter((e) => e.cal == list[i].id))) }));
+    setMsg(bad ? G.why(bad.reason) : "");
+    if (bad?.reason instanceof G.GErr && bad.reason.code == "auth") setSigned(false);
+  }, [cals]);
+  const boot = useCallback(async () => {
+    if (!G.signedIn()) return;
+    setMsg("구글 캘린더를 불러오는 중이야…");
+    try {
+      const list = await G.listCalendars();
+      setCals(list); setActionCals(list);
+      await load(cur, list);
+    } catch (e) {
+      setMsg(G.why(e));
+      if (e instanceof G.GErr && e.code == "auth") setSigned(false);
+    }
+  }, [cur, load]);
+  useEffect(() => { boot(); }, []);
+  useEffect(() => { load(cur); }, [cur]);
+  useEffect(() => {
+    const s = AppState.addEventListener("change", (st) => {
+      if (st == "active") { setNow(today()); load(cur); }
+    });
+    return () => s.remove();
+  }, [cur, load]);
+
+  // ---- what is shown ----
+  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "내 폰"], ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals]);
+  const picked = useMemo(() => {
+    const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
+    return on.length ? new Set(on) : null;
+  }, [sources, saved.only]);
+  const [gs, gn] = gridRange(cur);
+  const live = useMemo(() => {
+    const z = plus(gs, gn * 7 - 1);
+    return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
+  }, [cache, cur, saved.items, saved.anns, picked]);
+  const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
+  const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
+  const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
+  useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
+  const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
+
+  const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
+    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 60) goRef.current(g.dx < 0 ? 1 : -1); },
+  })).current;
+  const goRef = useRef(go); goRef.current = go;
+
+  const tick = async (e: Entry) => {
+    if (e.locked) return setEdit({ open: true, entry: e });
+    try { await toggle(e); if (e.src == "google") load(cur); } catch (err) { setMsg("체크를 저장하지 못했어. " + G.why(err)); }
+  };
+  const dayList = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
+  const undated = shown.filter((e) => e.src == "device" && !e.s).sort((p, q) => +p.done - +q.done || (p.made || 0) - (q.made || 0));
+
+  const openShare = async () => {
+    const g = tag!, from = today(), to = plus(from, 183);
+    setShare({ open: true, text: "", info: "일정을 모으는 중이야…" });
+    try {
+      const gl = G.signedIn() ? (await Promise.all(cals.filter((c) => !c.hol).map((c) => G.listEvents(c, from, to)))).flat() : [];
+      const all = gl.concat(itemsIn(getSaved().items, from, plus(to, -1)).filter((e) => e.s && !(e.todo && e.done))).filter((e) => e.tag == g);
+      const L = all.filter((e) => !e.priv).sort((p, q) => p.s.localeCompare(q.s) || ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
+      const cut = all.length - L.length;
+      const text = L.length ? `[${g}] 일정 (${dd(from)} 기준)\n\n` + L.map((e) => (e.kind == "range" ? `${dd(e.s)} → ${dd(e.f)} ${e.name}` : `${dd(e.s)} ${e.all ? "" : e.st + "–" + e.et + " "}${e.todo ? "☐ " : ""}${e.name}`)).join("\n") : "";
+      setShare({ open: true, text, info: (L.length ? `오늘부터 6개월 동안의 일정 ${L.length}개야.` : "공유할 일정이 없어.") + (cut ? ` 비공개 ${cut}개는 뺐어.` : "") });
+    } catch (e) { setShare({ open: true, text: "", info: G.why(e) }); }
+  };
+
+  const [y, m] = cur.split("-").map(Number);
+  const big = Math.min(132, Math.max(60, width * 0.17));
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <StatusBar style={t.isDark ? "light" : "dark"} />
+      <ScrollView contentContainerStyle={{ paddingTop: ins.top + 8, paddingBottom: 110 + ins.bottom }}>
+        {/* the month name, a rule, the year */}
+        <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
+          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
+          <View style={{ flex: 1, height: Math.max(3, width * 0.006), backgroundColor: t.ink }} />
+          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065 }}>{"’" + String(y).slice(2)}</T>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
+          <Btn label="‹" onPress={() => go(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
+          <Btn label="›" onPress={() => go(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <View style={{ flex: 1 }} />
+          {signed ? (
+            <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
+          ) : (
+            <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || !req} onPress={() => prompt()} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
+          )}
+        </View>
+        <Bar style={{ paddingHorizontal: 8, marginBottom: 4 }}>
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {sources.map(([id, n]) => {
+              const on = !!picked?.has(id);
+              return (
+                <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  onPress={() => { const p = new Set(picked || []); p.has(id) ? p.delete(id) : p.add(id); save({ only: p.size == sources.length ? [] : [...p] }); }}
+                  style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: on ? t.ink : "transparent" }}>
+                  <T style={{ fontSize: 13, color: on ? t.bg : picked ? t.sub : t.ink, fontFamily: on ? FONT.semi : FONT.reg }}>{n}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Bar>
+        {tagList.length > 0 && (
+          <Bar style={{ marginHorizontal: 12, marginVertical: 8 }}>
+            {[["", "전체"], ...tagList.map((g) => [g, g])].map(([g, l]) => {
+              const on = g ? g == tag : !tag;
+              return (
+                <Pressable key={g || "*"} onPress={() => setTag(g == tag || !g ? null : g)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  style={{ flexGrow: 1, minHeight: 40, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", backgroundColor: g ? back(g) : t.soft, borderBottomWidth: on ? 4 : 0, borderColor: t.ink }}>
+                  <T style={{ fontSize: 14, fontFamily: on ? FONT.bold : FONT.reg }}>{l}</T>
+                </Pressable>
+              );
+            })}
+          </Bar>
+        )}
+        {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
+        {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 이 폰에 저장해.</Note>}
+        {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
+
+        <View style={{ flexDirection: "row", marginHorizontal: 12, marginBottom: 6 }}>
+          {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d, i) => (
+            <View key={d} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 3 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: t.ink }} />
+              <T style={{ fontSize: 13, letterSpacing: -0.4, paddingHorizontal: i % 6 ? 0 : 4, backgroundColor: i % 6 ? "transparent" : t.oval, borderRadius: 10 }}>{d}</T>
+              <View style={{ flex: 1, height: 1, backgroundColor: t.ink }} />
+            </View>
+          ))}
+        </View>
+        <View {...pan.panHandlers}>
+          <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => { setSel(k); setDayOpen(true); }} />
+        </View>
+
+        {undated.length > 0 && (
+          <View style={{ paddingHorizontal: 12, paddingTop: 24 }}>
+            <T style={{ fontSize: 24, letterSpacing: -1 }}>날짜 없는 할일</T>
+            {undated.map((e) => <EntryRow key={e.id} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
+          </View>
+        )}
+      </ScrollView>
+      <Fab label="선택한 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
+
+      {/* the day sheet */}
+      <Modal visible={dayOpen} transparent animationType="slide" onRequestClose={() => setDayOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setDayOpen(false)} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, minHeight: "46%", maxHeight: "80%", backgroundColor: t.bg, padding: 16, paddingBottom: 96 + ins.bottom }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <T style={{ flex: 1, fontSize: 24, letterSpacing: -1 }}>{longDay(sel)}</T>
+            <Btn label="×" onPress={() => setDayOpen(false)} textStyle={{ fontSize: 30, fontFamily: FONT.thin }} />
+          </View>
+          <ScrollView>
+            {dayList.map((e) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
+            {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `이날은 ${tag} 일정이 없어.` : "이날은 일정이 없어."}</T>}
+          </ScrollView>
+          <Fab label="이 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
+        </View>
+        <EditSheet open={edit.open && dayOpen} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
+      </Modal>
+      <EditSheet open={edit.open && !dayOpen} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
+
+      {/* sharing one project */}
+      <Modal visible={share.open} transparent animationType="fade" onRequestClose={() => setShare({ ...share, open: false })}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 16 }}>
+          <View style={{ backgroundColor: t.bg, padding: 20 }}>
+            <T style={{ fontSize: 28, letterSpacing: -1.2 }}>{tag} 일정 공유</T>
+            <T style={{ fontSize: 14, color: t.sub, marginVertical: 10 }}>{share.info}</T>
+            <TextInput editable={false} multiline value={share.text} style={{ maxHeight: 280, minHeight: 120, fontSize: 15, lineHeight: 24, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg }} />
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
+              <View style={{ flex: 1 }} />
+              <Btn label="닫기" onPress={() => setShare({ ...share, open: false })} />
+              <Btn kind="line" label="복사" disabled={!share.text} onPress={async () => { await Clipboard.setStringAsync(share.text); setShare({ ...share, info: "복사했어." }); }} />
+              <Btn kind="solid" label="보내기" disabled={!share.text} onPress={() => Share.share({ message: share.text })} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+
+  function after(k: string, src: string) {
+    if (src) reveal(src);
+    if (k) { setSel(k); if (k.slice(0, 7) != cur.slice(0, 7)) setCur(k.slice(0, 7) + "-01"); }
+    if (G.signedIn()) { setCache((c) => ({ [cur]: c[cur] })); load(k && k.slice(0, 7) != cur.slice(0, 7) ? k.slice(0, 7) + "-01" : cur); }
+    if (src && src != "todo" && src != "days" && src != "device") save({ calLast: src });
+  }
+}
+
+function Note({ t, children, retry }: { t: ReturnType<typeof useTheme>; children: React.ReactNode; retry?: () => void }) {
+  return (
+    <View style={{ marginHorizontal: 12, marginBottom: 12, padding: 12, backgroundColor: t.soft, flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+      <T style={{ fontSize: 14, flexShrink: 1 }}>{children}</T>
+      {retry && <Btn label="다시 시도" onPress={retry} style={{ minHeight: 32, paddingHorizontal: 6 }} textStyle={{ fontSize: 14, textDecorationLine: "underline" }} />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+

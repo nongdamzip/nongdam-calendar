@@ -1,0 +1,221 @@
+import { dow, plus, span } from "./date";
+import * as G from "./google";
+import { Ann, Entry, Item, join } from "./model";
+import { Rule, buildR, dates, first, newR, parseR } from "./rrule";
+import { dropAnn, dropItem, getSaved, newId, patchItem, setHue, upsertAnn, upsertItem } from "./store";
+import { FROMG, HEX, near } from "./theme";
+
+export type Scope = "one" | "from" | "all";
+/** what the edit sheet hands over */
+export type Vals = {
+  kind: "event" | "range" | "todo" | "ann";
+  name: string;
+  tag: string;
+  s: string;
+  f: string;
+  all: boolean;
+  st: string;
+  et: string;
+  priv: boolean;
+  cal: string; // a Google calendar id or "device"
+  color: string;
+  R: Rule;
+  ann: Omit<Ann, "id" | "name" | "color">;
+};
+
+/** our exact colour for an entry, or "" for the project colour */
+export function own(e: Entry) {
+  if (e.hol && !e.ann) return "";
+  if (e.src != "google") return HEX.test(e.hex) ? e.hex : "";
+  const h = getSaved().hues;
+  const d = h[e.id] || h[e.mid], g = e.colorId || "";
+  // our exact colour holds while Google still has the colour we sent with it; a later change in Google wins
+  return d && d.g == g ? (HEX.test(d.hex) ? d.hex : "") : FROMG[g] || "";
+}
+
+const itemOf = (x: Entry) => getSaved().items.find((i) => i.id == (x.rec ? x.mid : x.id));
+const cals = () => calList;
+let calList: G.Cal[] = [];
+export const setCals = (c: G.Cal[]) => (calList = c);
+const calOf = (id: string) => cals().find((c) => c.id == id)!;
+
+/** the series behind one day of it: its first event and its rule */
+export async function seriesOf(x: Entry): Promise<{ m: Entry; o: Rule; k: number; rest: number | null }> {
+  let m: Entry | null;
+  if (x.src == "device") {
+    const it = itemOf(x)!;
+    m = { ...x, id: it.id, s: it.s, f: it.f, re: it.f, rec: false, recur: ["RRULE:" + it.rep], done: it.done };
+  } else m = await G.getEvent(calOf(x.cal), x.mid);
+  if (!m) throw new Error("no series");
+  const o = parseR(m.recur, m.s);
+  const k = o.f && o.f != "KEEP" ? dates(o, m.s, plus(x.orig, -1)).length : 0;
+  const rest = o.f && o.f != "KEEP" && o.e != "never" ? dates(o, m.s, "9999-12-31").length - k : null;
+  return { m, o, k, rest };
+}
+
+const exLines = (m: Entry) => m.recur.filter((l) => !/^RRULE:/.test(l));
+
+// ---------- writing ----------
+
+function newItem(V: Vals, s = V.s, f = V.f, rep = ""): Item {
+  return {
+    id: newId(), kind: V.kind == "ann" ? "event" : V.kind, name: V.name, tag: V.tag, s, f: V.kind == "todo" ? s : f,
+    all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, rep, done: false, doneOn: [], skip: [], made: Date.now(),
+  };
+}
+function gBody(V: Vals, s: string, f: string, rule: string, extra: string[] = []) {
+  const gid = V.color ? near(V.color) : "";
+  return {
+    summary: join({ todo: V.kind == "todo", tag: V.tag, name: V.name }),
+    ...G.when(V.all, s, f, V.st, V.et),
+    visibility: V.priv ? "private" : "default",
+    colorId: gid || null,
+    ...(rule ? { recurrence: rule == "KEEP" ? extra : ["RRULE:" + rule, ...extra] } : {}),
+  };
+}
+const remember = (id: string | undefined, V: Vals) => {
+  if (id) setHue(id, V.color, V.color ? near(V.color) : "");
+};
+
+/** a new entry from V; s and f may be moved to the first real day of the rule */
+async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
+  if (V.kind == "ann") {
+    upsertAnn({ id: newId(), name: V.name, color: V.color, ...V.ann });
+    return;
+  }
+  let { s, f } = V;
+  const rule = s ? buildR(s, V.all, R) : "";
+  if (rule && rule != "KEEP") {
+    const by = span(s, first(s, R));
+    s = plus(s, by);
+    f = plus(f, by);
+  }
+  if (V.kind == "todo" || V.cal == "device") {
+    upsertItem(newItem(V, s, f, rule == "KEEP" ? "" : rule));
+    return;
+  }
+  const n = await G.insertEvent(V.cal, gBody(V, s, f, rule, keepLines));
+  remember(n?.id, V);
+}
+
+/** take away what x stands for */
+export async function remove(x: Entry, w: Scope = "one") {
+  if (x.src == "ann") return dropAnn(x.ann!.id);
+  if (x.src == "device") {
+    const it = itemOf(x);
+    if (!it) return;
+    if (!x.rec || w == "all" || (w == "from" && x.orig <= it.s)) return dropItem(it.id);
+    if (w == "one") return patchItem(it.id, { skip: [...it.skip, x.orig] });
+    const o = parseR(["RRULE:" + it.rep], it.s);
+    return patchItem(it.id, { rep: buildR(it.s, true, { ...o, e: "until", until: plus(x.orig, -1) }), doneOn: it.doneOn.filter((d) => d < x.orig), skip: it.skip.filter((d) => d < x.orig) });
+  }
+  if (!x.rec || w == "one") return G.deleteEvent(x.cal, x.id);
+  if (w == "all") return G.deleteEvent(x.cal, x.mid);
+  const { m, o } = await seriesOf(x);
+  if (o.f == "KEEP") throw new Error("keep");
+  if (x.orig <= m.s) return G.deleteEvent(x.cal, m.id);
+  await G.patchEvent(x.cal, m.id, { recurrence: ["RRULE:" + buildR(m.s, m.all, { ...o, e: "until", until: plus(x.orig, -1) }), ...exLines(m)] });
+}
+
+export async function toggle(x: Entry) {
+  if (x.src == "device") {
+    const it = itemOf(x)!;
+    if (x.rec) patchItem(it.id, { doneOn: x.done ? it.doneOn.filter((d) => d != x.s) : [...it.doneOn, x.s] });
+    else patchItem(it.id, { done: !x.done });
+    return;
+  }
+  await G.patchEvent(x.cal, x.id, { summary: join({ ...x, done: !x.done }) });
+}
+
+/** save the sheet: x is the entry being edited (null for a new one), w the part of a series it applies to */
+export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 = "") {
+  if (!x) return create(V);
+  const target = V.kind == "ann" ? "ann" : V.kind == "todo" || V.cal == "device" ? "device" : "google";
+  const moved = target != x.src || (target == "google" && V.cal != x.cal);
+
+  if (target == "ann" && x.src == "ann") {
+    upsertAnn({ id: x.ann!.id, name: V.name, color: V.color, ...V.ann });
+    return;
+  }
+  // into another place: make it there, then take it away here
+  if (moved) {
+    if (x.rec && w != "one") {
+      const { m, o, rest } = await seriesOf(x);
+      if (w == "all") {
+        const by = span(x.s, V.s);
+        await create({ ...V, s: plus(m.s, by), f: plus(m.s, by + span(V.s, V.f)) }, ruleFor(x, V, o, R0, m.s, by), m.recur.filter((l) => !/^RRULE:/.test(l) || o.f == "KEEP"));
+      } else await create(V, fromRule(ruleFor(x, V, o, R0, V.s, 0), o, rest));
+    } else await create(x.rec ? { ...V, R: newR() } : V);
+    return remove(x, w);
+  }
+
+  if (x.src == "device") {
+    const it = itemOf(x)!;
+    const len = span(V.s, V.kind == "todo" ? V.s : V.f);
+    const fields = { kind: V.kind as Item["kind"], name: V.name, tag: V.tag, all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color };
+    if (!x.rec) {
+      let rule = V.s ? buildR(V.s, fields.all, V.R) : "";
+      if (rule == "KEEP") rule = it.rep;
+      let s = V.s;
+      if (rule) s = first(s, parseR(["RRULE:" + rule], s));
+      return patchItem(it.id, { ...fields, s, f: s ? plus(s, len) : "", rep: rule });
+    }
+    if (w == "one") {
+      patchItem(it.id, { skip: [...it.skip, x.orig] });
+      return upsertItem({ ...newItem(V, V.s, V.f), done: x.done });
+    }
+    const { o, rest } = await seriesOf(x);
+    if (w == "all" || x.orig <= it.s) {
+      const by = span(x.s, V.s), s1 = plus(it.s, by), R = ruleFor(x, V, o, R0, s1, by);
+      const rule = buildR(s1, fields.all, R);
+      return patchItem(it.id, { ...fields, s: first(s1, R), f: plus(first(s1, R), len), rep: rule == "KEEP" ? it.rep : rule });
+    }
+    await remove(x, "from");
+    const R = fromRule(ruleFor(x, V, o, R0, V.s, 0), o, rest);
+    const it2 = newItem(V, V.s, V.f, buildR(V.s, fields.all, R));
+    it2.doneOn = it.doneOn.filter((d) => d >= x.orig);
+    it2.skip = it.skip.filter((d) => d >= x.orig);
+    return upsertItem(it2);
+  }
+
+  // Google, same calendar
+  const hue = V.color != own(x);
+  if (!x.rec || w == "one") {
+    const rule = !x.rec && V.s ? buildR(V.s, V.all, V.R) : "";
+    const ruleChanged = !x.rec && rule != R0;
+    const body: any = { ...gBody(V, V.s, V.f, ""), summary: join({ todo: V.kind == "todo", done: x.done, tag: V.tag, name: V.name }) };
+    if (!hue) delete body.colorId;
+    if (ruleChanged) body.recurrence = rule ? (rule == "KEEP" ? x.recur : ["RRULE:" + rule, ...x.recur.filter((l) => !/^RRULE:/.test(l))]) : [];
+    if (ruleChanged && rule && rule != "KEEP") {
+      const by = span(V.s, first(V.s, V.R));
+      Object.assign(body, G.when(V.all, plus(V.s, by), plus(V.f, by), V.st, V.et));
+    }
+    await G.patchEvent(x.cal, x.id, body);
+    if (hue) remember(x.id, V);
+    return;
+  }
+  const { m, o, rest } = await seriesOf(x);
+  if (w == "all" || x.orig <= m.s) {
+    const by = span(x.s, V.s), s1 = plus(m.s, by), R = ruleFor(x, V, o, R0, s1, by);
+    const rule = buildR(s1, V.all, R);
+    const sF = first(s1, R.f == "KEEP" ? newR() : R);
+    const body: any = gBody(V, sF, plus(sF, span(V.s, V.f)), rule, rule == "KEEP" ? m.recur : exLines(m));
+    if (!hue) delete body.colorId;
+    await G.patchEvent(x.cal, m.id, body);
+    if (hue) remember(m.id, V);
+    return;
+  }
+  if (o.f == "KEEP") throw new Error("keep");
+  await remove(x, "from");
+  await create(V, fromRule(ruleFor(x, V, o, R0, V.s, 0), o, rest));
+}
+
+/** the rule a whole series ends up with: the one picked in the sheet if it was changed there, else the old one moved with the series */
+function ruleFor(x: Entry, V: Vals, o: Rule, R0: string, s1: string, by: number): Rule {
+  if (buildR(x.s, x.all, V.R) != R0) return V.R;
+  const Q = { ...o, d: [...o.d] };
+  if (by && Q.f == "WEEKLY" && !Q.auto) Q.d = [...new Set(Q.d.map((i) => (i == dow(x.s) ? dow(V.s) : i)))].sort();
+  return Q;
+}
+/** a rule that counted its days keeps only the days that were left */
+const fromRule = (R: Rule, o: Rule, rest: number | null): Rule => (R.e == "count" && o.e == "count" && R.count == o.count && rest != null ? { ...R, count: Math.max(1, rest) } : R);

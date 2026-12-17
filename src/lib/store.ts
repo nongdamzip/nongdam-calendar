@@ -1,0 +1,68 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSyncExternalStore } from "react";
+import type { Ann, Item } from "./model";
+
+/** What the app keeps on the phone. */
+export type Saved = {
+  items: Item[]; // events, ranges and to-dos kept on the phone
+  anns: Ann[];
+  hues: Record<string, { hex: string; g: string }>; // our exact colour for a Google event, while Google keeps colour g
+  tags: Record<string, number>; // project tag -> colour slot, in the order they were first used
+  only: string[]; // the sources picked at the top
+  calLast: string;
+};
+const KEY = "nongdam-calendar/v1";
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "" };
+let ready = false;
+const subs = new Set<() => void>();
+
+export async function loadSaved() {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (raw) state = { ...state, ...JSON.parse(raw) };
+  } catch {}
+  ready = true;
+  subs.forEach((f) => f());
+}
+let timer: ReturnType<typeof setTimeout> | undefined;
+export function save(change: Partial<Saved> | ((s: Saved) => Partial<Saved>)) {
+  state = { ...state, ...(typeof change == "function" ? change(state) : change) };
+  subs.forEach((f) => f());
+  clearTimeout(timer);
+  timer = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {}), 150);
+}
+export const getSaved = () => state;
+export const useSaved = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => state,
+  );
+export const isReady = () => ready;
+
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** the colour slot of a project tag (pure: tags are registered with ensureTags) */
+export const tagIndex = (g: string) => state.tags[g] ?? [...g].reduce((n, c) => n + c.charCodeAt(0), 0);
+/** give each new project tag the next colour slot, in the order they are first seen */
+export const ensureTags = (gs: string[]) => {
+  const nw = [...new Set(gs)].filter((g) => g && !(g in state.tags));
+  if (!nw.length) return;
+  save((s) => {
+    const tags = { ...s.tags };
+    for (const g of nw) tags[g] = Math.max(-1, ...Object.values(tags)) + 1;
+    return { tags };
+  });
+};
+
+export const upsertItem = (it: Item) => save((s) => ({ items: s.items.some((x) => x.id == it.id) ? s.items.map((x) => (x.id == it.id ? it : x)) : [...s.items, it] }));
+export const patchItem = (id: string, p: Partial<Item>) => save((s) => ({ items: s.items.map((x) => (x.id == id ? { ...x, ...p } : x)) }));
+export const dropItem = (id: string) => save((s) => ({ items: s.items.filter((x) => x.id != id) }));
+export const upsertAnn = (a: Ann) => save((s) => ({ anns: s.anns.some((x) => x.id == a.id) ? s.anns.map((x) => (x.id == a.id ? a : x)) : [...s.anns, a] }));
+export const dropAnn = (id: string) => save((s) => ({ anns: s.anns.filter((x) => x.id != id) }));
+export const setHue = (id: string, hex: string, g: string) =>
+  save((s) => {
+    const h = { ...s.hues };
+    if (hex) h[id] = { hex, g };
+    else delete h[id];
+    return { hues: h };
+  });
