@@ -21,7 +21,13 @@
       "package": "com.nongdam.calendar"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "NONGDAM Calendar",
+      "shortName": "NONGDAM",
+      "lang": "ko",
+      "themeColor": "#fbfaf5",
+      "backgroundColor": "#fbfaf5",
+      "output": "single"
     },
     "plugins": [
       "expo-web-browser",
@@ -32,6 +38,9 @@
     "scheme": "nongdam",
     "splash": {
       "backgroundColor": "#FBFAF5"
+    },
+    "experiments": {
+      "baseUrl": "/nongdam-calendar"
     }
   }
 }

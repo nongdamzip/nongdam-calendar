@@ -44,6 +44,38 @@ export async function signOut() {
   if (t?.access) AuthSession.revokeAsync({ token: t.access, clientId: clientId() }, discovery).catch(() => {});
 }
 export const signedIn = () => !!tok;
+export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
+
+// ---- on the web (an iPhone home-screen app) sign-in goes to Google and comes back, no pop-up ----
+const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
+export function webSignIn(silent = false) {
+  const p = new URLSearchParams({
+    client_id: CLIENT.web, redirect_uri: here(), response_type: "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
+    ...(silent ? { prompt: "none", login_hint: tok?.email || "" } : { prompt: "select_account" }),
+  });
+  try { sessionStorage.setItem("google-tried", "1"); } catch {}
+  location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p;
+}
+/** after coming back from Google: keep the token from the address, then clean the address */
+export async function takeWebToken() {
+  if (Platform.OS != "web" || !location.hash.includes("state=nongdam")) return false;
+  const h = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname + location.search);
+  const at = h.get("access_token");
+  if (!at) return false;
+  let email = tok?.email;
+  try { email = (await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${at}` } })).json())?.email || email; } catch {}
+  tok = { access: at, refresh: "", exp: Date.now() + (+(h.get("expires_in") || 3600) - 60) * 1000, email };
+  await kv.set(TK, JSON.stringify(tok));
+  return true;
+}
+/** once per opening of the app, renew an expired web sign-in without asking (Google sends it straight back) */
+export function renewWebSignIn() {
+  if (Platform.OS != "web" || !expired() || !googleReady()) return false;
+  try { if (sessionStorage.getItem("google-tried")) return false; } catch { return false; }
+  webSignIn(true);
+  return true;
+}
 export const account = () => tok?.email || "";
 
 export class GErr extends Error {

@@ -16,60 +16,53 @@ Claude 안에서 쓰던 NONGDAM Calendar를 iOS·안드로이드 앱으로 옮�
 | 항목 | 저장 위치 |
 |---|---|
 | 구글 캘린더 일정 | 구글 캘린더 (앱에서 직접 읽고 씀) |
-| 할일, 기념일, "내 폰" 일정, 직접 고른 색 | 이 폰 안 (AsyncStorage) |
+| 할일, 기념일, "내 폰" 일정, 직접 고른 색 | 이 폰 안 (웹 버전은 홈 화면 앱의 저장소) |
 | 공유 페이지에 보이는 일정 | Firestore (링크를 만든 폰만 수정 가능) |
 
 > 웹 버전(Claude 아티팩트)에 저장했던 할일·기념일은 자동으로 옮겨지지 않아.
 
-## 실행해보기 (구글 연결 없이)
+## 아이폰에서 쓰기 (웹 버전, 무료)
+주소: **https://nongdamzip.github.io/nongdam-calendar/**
+
+사파리로 열고 **공유 → 홈 화면에 추가**를 누르면 앱처럼 전체 화면으로 열려.
+`main` 브랜치에 코드가 올라가면 GitHub Actions(`.github/workflows/pages.yml`)가 알아서 빌드해서 GitHub Pages에 올려.
+
+### 처음 한 번만 하는 설정 (모두 폰 브라우저로 가능)
+**1. GitHub Pages 켜기**
+- 무료 계정에서는 Pages를 쓰려면 저장소가 공개여야 해: 저장소 **Settings → General → Danger Zone → Change visibility → Public**.
+  - 코드에는 비밀번호나 키가 없어. `.env.production`에 있는 값도 원래 웹 페이지에 그대로 보이는 공개용 값이야.
+- **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 바꿔.
+
+**2. 구글 캘린더 연결 (Google Cloud Console)**
+- **API 및 서비스 → 라이브러리**에서 **Google Calendar API**를 사용 설정해.
+- **OAuth 동의 화면**을 만들고 범위에 `.../auth/calendar`를 추가해. 테스트 사용자에 내 구글 계정을 넣어.
+- **사용자 인증 정보 → OAuth 클라이언트 ID → 웹 애플리케이션**을 만들어.
+  - 승인된 자바스크립트 원본: `https://nongdamzip.github.io`
+  - 승인된 리디렉션 URI: `https://nongdamzip.github.io/nongdam-calendar/`
+- 만든 **클라이언트 ID**를 `.env.production`의 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`에 넣어.
+- 웹 버전은 구글 로그인이 1시간마다 만료돼. 앱을 다시 열면 자동으로 갱신을 시도하고, 그래도 안 되면 위의 **구글 캘린더 연결**을 다시 누르면 돼.
+
+**3. 공유 페이지 (Firebase, 무료 요금제로 충분)**
+- [Firebase 콘솔](https://console.firebase.google.com/)에서 프로젝트를 추가해. 위의 Google Cloud 프로젝트를 골라도 돼.
+- **Authentication → 로그인 방법 → 익명**을 사용 설정해.
+- **Firestore Database**를 만들어. 프로덕션 모드, 위치는 `asia-northeast3`(서울)을 추천해.
+- Firestore의 **규칙** 탭에 `firebase/firestore.rules` 내용을 붙여넣고 **게시**해.
+- **프로젝트 설정 → 내 앱 → 웹 앱 추가**를 하고, `apiKey`와 `projectId`를 `.env.production`에 넣어.
+
+### 공유 페이지
+- 프로젝트 태그를 누르고 **○○ 일정 공유 → 공유 페이지 만들기**를 누르면 `https://nongdamzip.github.io/nongdam-calendar/p/?id=<코드>` 링크가 생겨.
+- 페이지는 이번 달 1일부터 1년 뒤까지의 일정을 보여줘. 공휴일은 구글 휴일 캘린더에서 가져와. 비공개 일정과 끝난 할일은 빠져.
+- 앱을 열 때와 일정을 저장·삭제·체크할 때 자동으로 갱신돼.
+- **페이지 끄기**를 누르면 그 링크로는 더 이상 볼 수 없어.
+- 앱 데이터를 지우거나 홈 화면 앱을 지웠다가 다시 추가하면 예전 페이지는 더 이상 고칠 수 없어. 새로 만들어줘.
+
+## 컴퓨터에서 실행하기 (개발용)
 ```bash
 npm install
-npx expo start
+npx expo start          # 폰의 Expo Go로 QR 코드 찍기
+npm run build:web       # 웹 버전을 dist/에 빌드
 ```
-폰에 **Expo Go** 앱을 설치하고 QR 코드를 찍으면 돼. 구글 연결 없이 "내 폰" 캘린더, 할일, 기념일은 바로 쓸 수 있어.
-
-## 구글 캘린더 연결하기
-1. [Google Cloud Console](https://console.cloud.google.com/)에서 프로젝트를 만들어.
-2. **API 및 서비스 → 라이브러리**에서 **Google Calendar API**를 사용 설정해.
-3. **OAuth 동의 화면**을 만들고 범위에 `.../auth/calendar`를 추가해. 테스트 사용자에 내 구글 계정을 넣어.
-4. **사용자 인증 정보 → OAuth 클라이언트 ID**를 만들어.
-   - iOS: 번들 ID `com.nongdam.calendar`
-   - Android: 패키지 이름 `com.nongdam.calendar`, SHA-1 인증서 지문(`eas credentials`나 `./gradlew signingReport`로 확인)
-     - 고급 설정에서 **맞춤 URI 스킴 사용**을 켜줘.
-   - (웹에서 테스트할 때만) 웹 애플리케이션
-5. `.env.example`을 `.env`로 복사하고 클라이언트 ID를 넣어.
-6. 구글 로그인은 Expo Go에서는 안 되고 **개발 빌드**가 필요해:
-   ```bash
-   npx expo run:ios       # Mac + Xcode
-   npx expo run:android   # Android Studio
-   # 또는 클라우드 빌드
-   npx eas build --profile development --platform all
-   ```
-7. 앱 위쪽의 **구글 캘린더 연결**을 누르면 돼.
-
-## 공유 페이지 켜기 (Firebase, 무료 요금제로 충분)
-1. [Firebase 콘솔](https://console.firebase.google.com/)에서 **프로젝트 추가**를 눌러. 위에서 만든 Google Cloud 프로젝트를 골라도 돼.
-2. **Authentication → 로그인 방법**에서 **익명**을 사용 설정해. 앱이 "이 폰"을 구분할 때 써.
-3. **Firestore Database**를 만들어. 프로덕션 모드, 위치는 `asia-northeast3`(서울)을 추천해.
-4. **프로젝트 설정 → 내 앱 → 웹 앱 추가**를 하고, `apiKey`와 `projectId`를 `.env`에 넣어:
-   ```
-   EXPO_PUBLIC_FIREBASE_API_KEY=...
-   EXPO_PUBLIC_FIREBASE_PROJECT_ID=...
-   ```
-5. 공유 페이지와 보안 규칙을 올려:
-   ```bash
-   npm install -g firebase-tools
-   firebase login
-   cd firebase
-   cp .firebaserc.example .firebaserc   # 안의 프로젝트 ID를 내 것으로 바꾸기
-   firebase deploy --only hosting,firestore:rules
-   ```
-6. 앱에서 프로젝트 태그를 누르고 **○○ 일정 공유 → 공유 페이지 만들기**를 누르면 돼.
-
-- 페이지는 이번 달 1일부터 1년 뒤까지의 일정을 보여줘. 공휴일은 구글 휴일 캘린더에서 가져와.
-- 앱을 열 때와 일정을 저장·삭제·체크할 때 자동으로 갱신돼. 구글 캘린더에서 직접 고친 일정은 다음에 앱을 열 때 반영돼.
-- **페이지 끄기**를 누르면 그 링크로는 더 이상 볼 수 없어. 다시 만들면 새 링크가 생겨.
-- 앱을 지웠다가 다시 깔면 예전 페이지는 더 이상 고칠 수 없어. 새로 만들어줘.
+설치형 앱(iOS·안드로이드)에서 구글 로그인을 쓰려면 `.env.example`의 iOS·Android 클라이언트 ID와 개발 빌드(`npx expo run:ios`, `eas build`)가 필요해.
 
 ## 스토어에 올리려면
 - `npx eas build --platform ios|android`로 빌드하고 `npx eas submit`으로 제출해.
@@ -89,7 +82,9 @@ src/lib/rrule.ts             반복 규칙 읽기·만들기·날짜 계산
 src/lib/lunar.ts             한국 음력 (1900–2050)
 src/lib/share.ts             공유 페이지 만들기·자동 갱신 (Firestore)
 src/lib/store.ts             폰 저장소
-firebase/public/p.html       공유 페이지 (Firebase Hosting)
-firebase/firestore.rules     공유 페이지 보안 규칙
+public/p/index.html          공유 페이지
+public/index.html            웹 버전 틀 (홈 화면 앱 설정)
+firebase/firestore.rules     공유 페이지 보안 규칙 (Firestore 콘솔에 붙여넣기)
+.github/workflows/pages.yml  웹 버전 자동 배포 (GitHub Pages)
 src/lib/theme.ts             색, 구글 색 매핑
 ```

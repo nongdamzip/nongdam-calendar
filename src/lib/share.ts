@@ -8,10 +8,12 @@ import { getSaved, save, tagIndex } from "./store";
 import { own } from "./actions";
 
 // A project's share page: the app writes the project's schedule to Firestore,
-// the page at https://<project>.web.app/p/<id> reads it (see firebase/ and README).
+// the page at <SITE>/p/?id=<id> reads it (see public/p and README).
 const FB = { key: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "", project: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "" };
 export const shareReady = () => !!(FB.key && FB.project);
-export const pageUrl = (id: string) => `https://${FB.project}.web.app/p/${id}`;
+// the site the web version and the share pages live on (GitHub Pages)
+export const SITE = (process.env.EXPO_PUBLIC_SITE_URL || "https://nongdamzip.github.io/nongdam-calendar").replace(/\/$/, "");
+export const pageUrl = (id: string) => `${SITE}/p/?id=${id}`;
 
 // ---- an anonymous Firebase account that owns this phone's pages ----
 type Who = { uid: string; id: string; refresh: string; exp: number };

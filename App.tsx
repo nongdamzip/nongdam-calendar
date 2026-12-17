@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Linking, Modal, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, AppState, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { EntryRow } from "./src/components/EntryRow";
@@ -26,7 +26,10 @@ export default function App() {
   const [fonts] = useFonts({ InterTight_300Light, InterTight_400Regular, InterTight_600SemiBold, InterTight_700Bold, DMMono_400Regular });
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    Promise.all([loadSaved(), G.loadToken()]).finally(() => setReady(true));
+    Promise.all([loadSaved(), G.loadToken()])
+      .then(() => G.takeWebToken())
+      .then((got) => (!got && G.renewWebSignIn() ? new Promise(() => {}) : null)) // leaving for Google: wait here
+      .finally(() => setReady(true));
   }, []);
   return (
     <SafeAreaProvider>
@@ -175,7 +178,7 @@ function Home() {
           {signed ? (
             <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
           ) : (
-            <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || !req} onPress={() => prompt()} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
+            <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || (Platform.OS != "web" && !req)} onPress={() => (Platform.OS == "web" ? G.webSignIn() : prompt())} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
           )}
         </View>
         <Bar style={{ paddingHorizontal: 8, marginBottom: 4 }}>

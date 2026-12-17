@@ -62,12 +62,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const HEX = /^#[0-9a-f]{6}$/i, sty = (e) => (HEX.test(e.c || "") ? `;--c:color-mix(in oklab,${e.c} 62%,var(--ink));--b:${e.c};--tx:${HEX.test(e.k || "") ? e.k : "#1d1d1b"}` : "");
 const fail = (t) => { $("m").innerHTML = `<p class="note">${esc(t)}</p>`; };
 
-// the page id is the last part of /p/<id>
-const id = location.pathname.split("/").filter(Boolean).pop() || "";
+// the page id comes as ?id=<id>
+const id = new URLSearchParams(location.search).get("id") || "";
 if (!/^[a-z0-9]{8,40}$/.test(id)) return fail("링크가 올바르지 않아요.");
 let X;
 try {
-  const cfg = await (await fetch("/__/firebase/init.json")).json();
+  const cfg = await (await fetch("../config.json", { cache: "no-store" })).json();
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/shares/${id}?key=${cfg.apiKey}`, { cache: "no-store" });
   if (r.status == 404 || r.status == 403) return fail("공유가 끝났거나 없는 페이지예요.");
   if (!r.ok) throw 0;
