@@ -5,7 +5,7 @@ import { addMonths, plus, today } from "./date";
 import * as G from "./google";
 import { Entry, annNote, annsIn, itemsIn } from "./model";
 import { getSaved, save, tagIndex } from "./store";
-import { own } from "./actions";
+import { own, toggle } from "./actions";
 
 // A project's share page: the app writes the project's schedule to Firestore,
 // the page at <SITE>/p/?id=<id> reads it (see public/p and README).
@@ -116,12 +116,15 @@ export async function closePage(tag: string) {
 // phone, anniversaries), for the Claude widget on the Home Screen. The app sends it whenever it
 // runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
-export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; b?: 1; c?: string };
+export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; b?: 1; c?: string; i?: string };
 export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+/** the name a to-do's tick goes by in checks/<widget code>: the widget writes it, the app reads it */
+const checkKey = (e: Entry) => "c_" + [e.src, e.cal, e.id, e.s].join("|").replace(/[^A-Za-z0-9_]/g, "_");
 const asFeed = (e: Entry): FeedItem => {
   const h = own(e);
   return {
+    ...(e.kind == "todo" ? { i: checkKey(e) } : {}),
     k: e.kind, n: e.name, t: e.tag, s: e.s, f: e.f, st: e.all ? "" : e.st, et: e.all ? "" : e.et,
     ...(e.done ? { d: 1 as const } : {}), ...(e.priv ? { p: 1 as const } : {}), ...(e.kind == "ann" ? { note: annNote(e) } : {}),
     ...(e.src == "google" ? { g: 1 as const } : {}), ...(e.hol ? { h: 1 as const } : {}), ...(e.bday ? { b: 1 as const } : {}), ...(h ? { c: h } : {}),
@@ -173,12 +176,44 @@ export function syncSoon(cals?: G.Cal[], wait = 1500) {
   clearTimeout(timer);
   timer = setTimeout(syncNow, wait);
 }
+// ---- to-dos ticked on the widget ----
+// The widget writes checks/<its code> (field: the to-do's key, value "1" done or "0" not); the app does what they say, then empties it.
+let afterChecks = () => {};
+export const onChecks = (f: () => void) => (afterChecks = f);
+const checksUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/checks/${id}`;
+async function applyChecks(wid: string, cals: G.Cal[]) {
+  const r = await fetch(checksUrl(wid));
+  if (!r.ok) return;
+  const fields: Record<string, { stringValue?: string }> = (await r.json())?.fields || {};
+  const keys = Object.keys(fields);
+  if (!keys.length) return;
+  const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1);
+  let todos = itemsIn(getSaved().items, from, to).filter((e) => e.kind == "todo");
+  if (keys.some((k) => !todos.some((e) => checkKey(e) == k)) && G.signedIn() && cals.length)
+    todos = todos.concat((await Promise.all(cals.map((c) => G.listEvents(c, from, plus(to, 1))))).flat().filter((e) => e.kind == "todo"));
+  let google = false;
+  for (const k of keys) {
+    const e = todos.find((x) => checkKey(x) == k), want = fields[k].stringValue == "1";
+    if (e && e.done != want) {
+      await toggle(e);
+      if (e.src == "google") google = true;
+    }
+  }
+  // done: empty the list, so a tick is applied once
+  await fetch(checksUrl(wid), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
+  if (google) afterChecks();
+}
 async function syncNow() {
   if (running) return void (again = true);
   running = true;
   try {
     const wid = getSaved().widget;
     if (wid) {
+      try {
+        await applyChecks(wid, calsNow);
+      } catch {
+        // next time
+      }
       try {
         const f = await buildFeed(calsNow);
         if (getSaved().shareHash[wid] != feedHash(f)) {

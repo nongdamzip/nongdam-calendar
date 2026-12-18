@@ -18,5 +18,13 @@ service cloud.firestore {
         && request.resource.data.json.size() < 500000;
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
     }
+    // To-dos ticked on the widget, by the code of a widget feed (shares/<code>): the widget writes, the app reads and empties.
+    match /checks/{id} {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if id.size() == 16
+        && exists(/databases/$(database)/documents/shares/$(id))
+        && request.resource.data.keys().size() <= 200;
+    }
   }
 }

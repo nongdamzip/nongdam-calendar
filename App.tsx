@@ -135,6 +135,8 @@ function Home() {
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns]);
+  // a to-do ticked on the widget, done in Google: show it
+  useEffect(() => { SP.onChecks(() => load(cur)); }, [load, cur]);
   const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };
   const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
 
