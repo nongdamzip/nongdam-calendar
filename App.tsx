@@ -193,7 +193,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [...["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, "구글 · " + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  const sources = useMemo(() => [["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, "구글 · " + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
