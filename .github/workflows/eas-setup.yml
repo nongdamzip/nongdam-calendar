@@ -1,0 +1,28 @@
+# Links this app to its project on Expo (once): writes the project id into app.json and commits it.
+# Needs the EXPO_TOKEN secret.
+name: Expo project setup
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx eas-cli@latest whoami
+      - run: npx eas-cli@latest init --non-interactive --force
+      - run: git diff --stat
+      - name: Commit the project id
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add app.json
+          git diff --cached --quiet || (git commit -m "Link the Expo project" && git push)
