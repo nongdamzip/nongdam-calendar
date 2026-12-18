@@ -48,7 +48,7 @@ async function token() {
 // ---- the app's own account: an id and a password (Firebase email/password under the hood) ----
 // The id becomes "<id>@nongdamcal.app"; nothing is sent there, it only names the account.
 const DOMAIN = "@nongdamcal.app";
-export const idOk = (v: string) => /^[a-z0-9._]{4,20}$/.test(v);
+export const idOk = (v: string) => /^[a-z0-9._-]{4,20}$/.test(v);
 const emailOf = (id: string) => id.trim().toLowerCase() + DOMAIN;
 /** the account's id, or "" while this device has no account */
 export function accountId() {
@@ -86,11 +86,12 @@ const keep = async (r: any) => {
 };
 /** make an account from this device: what is here (and its widget) stays as it is, now under the id */
 export async function signUp(id: string, pw: string) {
-  if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_ 로 4~20글자.");
+  if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_·- 로 4~20글자로 해줘.");
   const w = await token();
   try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.key}`, { idToken: w.id, email: emailOf(id), password: pw, returnSecureToken: true })); }
   catch (e) { throw authErr(e); }
-  await syncFresh();
+  // the account is made; if the first sync fails, the next one (on the next change or opening) does it
+  await syncFresh().catch(() => {});
 }
 /** sign in to an account made elsewhere: what is on this device is added to it */
 export async function logIn(id: string, pw: string) {
@@ -99,11 +100,11 @@ export async function logIn(id: string, pw: string) {
   catch (e) { throw authErr(e); }
   await keep(r);
   linkInfo.code = "";
-  await syncFresh();
+  await syncFresh().catch(() => {});
 }
 /** leave the account on this device: its calendar is taken off this device (it stays in the account) */
 export async function logOut() {
-  await syncFresh(); // what was changed last goes to the account first
+  await syncFresh().catch(() => {}); // what was changed last goes to the account first
   clearTimeout(timer);
   who = null; vaultSent = ""; linkInfo.code = "";
   await kv.set(WK, "");
@@ -237,7 +238,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "8", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "9", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {

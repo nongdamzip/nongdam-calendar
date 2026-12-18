@@ -365,16 +365,19 @@ function Home() {
           ) : (
             <>
               <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"처음이면 아이디 만들기: 지금 이 기기에 있는 일정이 그대로 계정으로 옮겨가. (위젯을 쓰는 폰에서 먼저 만들어줘.)\n이미 있으면 로그인: 이 기기에 있는 건 계정에 더해져.\n비밀번호는 찾을 수 없으니 잘 기억해줘."}</T>
-              <TextInput value={acct.id} onChangeText={(v) => setAcct({ ...acct, id: v.toLowerCase(), msg: "" })} placeholder="아이디 (영어 소문자·숫자 4~20글자)" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username"
+              <TextInput value={acct.id} onChangeText={(v) => setAcct({ ...acct, id: v.toLowerCase().replace(/\s/g, ""), msg: "" })} placeholder="아이디 (영어·숫자 4~20글자)" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username"
                 style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
               <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호 (6글자 이상)" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
                 style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
               <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                <Btn kind="solid" label={acct.busy ? "잠시만…" : "로그인"} disabled={acct.busy || !acct.id || acct.pw.length < 6} onPress={async () => {
+                <Btn kind="solid" label={acct.busy ? "잠시만…" : "로그인"} disabled={acct.busy} onPress={async () => {
+                  if (!acct.id.trim() || !acct.pw) return setAcct({ ...acct, msg: "아이디와 비밀번호를 넣어줘." });
                   setAcct({ ...acct, busy: true, msg: "" });
                   try { await SP.logIn(acct.id, acct.pw); accDone("로그인했어."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "로그인하지 못했어." })); }
                 }} />
-                <Btn kind="line" label="아이디 만들기" disabled={acct.busy || !SP.idOk(acct.id) || acct.pw.length < 6} onPress={async () => {
+                <Btn kind="line" label="아이디 만들기" disabled={acct.busy} onPress={async () => {
+                  if (!SP.idOk(acct.id.trim())) return setAcct({ ...acct, msg: "아이디는 영어 소문자·숫자·.·_·- 로 4~20글자로 해줘." });
+                  if (acct.pw.length < 6) return setAcct({ ...acct, msg: "비밀번호는 6글자 이상으로 해줘." });
                   setAcct({ ...acct, busy: true, msg: "" });
                   try { await SP.signUp(acct.id, acct.pw); accDone("만들었어! 이제 이 아이디로 다른 기기에서 로그인하면 돼."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "만들지 못했어." })); }
                 }} />
