@@ -644,7 +644,8 @@ function Home() {
                 <T selectable style={{ fontSize: 14, color: t.blue, marginBottom: 8 }}>{SP.pageUrl(saved.shares[tag])}</T>
                 <T style={{ fontSize: 13, color: t.sub, marginBottom: 8 }}>링크를 받은 사람은 누구나 볼 수 있어. 일정을 바꾸면 이 페이지도 자동으로 바뀌고, 비공개 일정은 보이지 않아.</T>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  <Btn kind="solid" label="링크 보내기" onPress={() => Share.share({ message: `${tag} 일정\n${SP.pageUrl(saved.shares[tag!])}` })} />
+                  <Btn kind="solid" label="링크 복사" onPress={async () => { await Clipboard.setStringAsync(SP.pageUrl(saved.shares[tag!])); setPage({ ...page, msg: "링크를 복사했어." }); }} />
+                  {(Platform.OS != "web" || typeof navigator.share == "function") && <Btn kind="line" label="링크 보내기" onPress={() => Share.share({ message: `${tag} 일정\n${SP.pageUrl(saved.shares[tag!])}` })} />}
                   <Btn kind="line" label="열기" onPress={() => Linking.openURL(SP.pageUrl(saved.shares[tag!]))} />
                   <Btn kind="danger" label={page.arm ? "정말 끌까?" : "페이지 끄기"} disabled={page.busy}
                     onPress={async () => {
