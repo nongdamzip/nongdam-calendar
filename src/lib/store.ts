@@ -14,9 +14,11 @@ export type Saved = {
   shareHash: Record<string, string>; // page id -> what was last sent
   widget: string; // id of the widget's feed, "" when there is none
   widgetG: any[]; // the Google part of the widget's feed last sent, kept for when Google is not reachable
+  mod: Record<string, number>; // "i:<id>" / "a:<id>" -> when it last changed here, to merge with the other copies
+  gone: Record<string, number>; // the same keys -> when it was deleted
 };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [] };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [], mod: {}, gone: {} };
 let ready = false;
 const subs = new Set<() => void>();
 
@@ -58,11 +60,15 @@ export const ensureTags = (gs: string[]) => {
   });
 };
 
-export const upsertItem = (it: Item) => save((s) => ({ items: s.items.some((x) => x.id == it.id) ? s.items.map((x) => (x.id == it.id ? it : x)) : [...s.items, it] }));
-export const patchItem = (id: string, p: Partial<Item>) => save((s) => ({ items: s.items.map((x) => (x.id == id ? { ...x, ...p } : x)) }));
-export const dropItem = (id: string) => save((s) => ({ items: s.items.filter((x) => x.id != id) }));
-export const upsertAnn = (a: Ann) => save((s) => ({ anns: s.anns.some((x) => x.id == a.id) ? s.anns.map((x) => (x.id == a.id ? a : x)) : [...s.anns, a] }));
-export const dropAnn = (id: string) => save((s) => ({ anns: s.anns.filter((x) => x.id != id) }));
+// what changed when: lets the copies of the app (Safari, the home-screen app) merge (see vault in share.ts)
+const touch = (s: Saved, keys: string[]) => { const mod = { ...s.mod }; for (const k of keys) mod[k] = Date.now(); return mod; };
+const bury = (s: Saved, k: string) => { const mod = { ...s.mod }, gone = { ...s.gone, [k]: Date.now() }; delete mod[k]; return { mod, gone }; };
+export const upsertItem = (it: Item) => save((s) => ({ items: s.items.some((x) => x.id == it.id) ? s.items.map((x) => (x.id == it.id ? it : x)) : [...s.items, it], mod: touch(s, ["i:" + it.id]) }));
+export const patchItem = (id: string, p: Partial<Item>) => save((s) => ({ items: s.items.map((x) => (x.id == id ? { ...x, ...p } : x)), mod: touch(s, ["i:" + id]) }));
+export const dropItem = (id: string) => save((s) => ({ items: s.items.filter((x) => x.id != id), ...bury(s, "i:" + id) }));
+export const upsertAnn = (a: Ann) => save((s) => ({ anns: s.anns.some((x) => x.id == a.id) ? s.anns.map((x) => (x.id == a.id ? a : x)) : [...s.anns, a], mod: touch(s, ["a:" + a.id]) }));
+export const addAnns = (as: Ann[]) => save((s) => ({ anns: [...s.anns, ...as], mod: touch(s, as.map((a) => "a:" + a.id)) }));
+export const dropAnn = (id: string) => save((s) => ({ anns: s.anns.filter((x) => x.id != id), ...bury(s, "a:" + id) }));
 export const setHue = (id: string, hex: string, g: string) =>
   save((s) => {
     const h = { ...s.hues };

@@ -4,18 +4,13 @@ import { Platform } from "react-native";
 import { addMonths, plus, today } from "./date";
 import * as G from "./google";
 import { Entry, annNote, annsIn, itemsIn } from "./model";
-import { getSaved, save, tagIndex } from "./store";
+import { Saved, getSaved, save, tagIndex } from "./store";
 import { own, toggle } from "./actions";
 
 // A project's share page: the app writes the project's schedule to Firestore,
 // the page at <SITE>/p/?id=<id> reads it (see public/p and README).
 const FB = { key: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "", project: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "" };
 export const shareReady = () => !!(FB.key && FB.project);
-// On an iPhone the home-screen app and Safari keep separate copies of what is saved, and Safari's copy
-// stops at the day the app was added (a widget's link also opens Safari). The home-screen app's copy is the real one.
-const nav: any = Platform.OS == "web" ? globalThis.navigator : undefined;
-const homeApp = Platform.OS != "web" || !!nav?.standalone || !!globalThis.matchMedia?.("(display-mode: standalone)").matches;
-const iosBrowser = !homeApp && /iPhone|iPad|iPod/.test(nav?.userAgent || "");
 // the site the web version and the share pages live on (GitHub Pages)
 export const SITE = (process.env.EXPO_PUBLIC_SITE_URL || "https://nongdamzip.github.io/nongdam-calendar").replace(/\/$/, "");
 export const pageUrl = (id: string) => `${SITE}/p/?id=${id}`;
@@ -122,7 +117,7 @@ export async function closePage(tag: string) {
 // runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
 export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; b?: 1; c?: string; i?: string };
-export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number>; by?: "app" };
+export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 /** the name a to-do's tick goes by in checks/<widget code>: the widget writes it, the app reads it */
 const checkKey = (e: Entry) => "c_" + [e.src, e.cal, e.id, e.s].join("|").replace(/[^A-Za-z0-9_]/g, "_");
@@ -154,7 +149,7 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
     .sort((p, q) => (p.s || "9").localeCompare(q.s || "9") || p.st.localeCompare(q.st));
   // each project's colour slot, as the month shows it
   const slots = Object.fromEntries([...new Set(items.map((x) => x.t).filter(Boolean))].map((t) => [t, tagIndex(t) % 6]));
-  return { v: 1, updated: today(), from, to, items, slots, ...(homeApp ? { by: "app" as const } : {}) };
+  return { v: 1, updated: today(), from, to, items, slots };
 }
 const feedHash = (f: Feed) => JSON.stringify(f.items) + JSON.stringify(f.slots) + f.from;
 /** make the widget's feed (or keep the old one), fill it, and give back its code */
@@ -176,25 +171,50 @@ export async function closeWidget() {
 let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = false, calsNow: G.Cal[] = [];
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
-let onCopy = (_: boolean) => {};
-export const onBrowserCopy = (f: (yes: boolean) => void) => (onCopy = f);
-/** Safari on an iPhone whose home-screen app writes the widget: leave everything to the app */
-async function appWrites(wid: string) {
-  if (!iosBrowser || !wid) return false;
-  const r = await fetch(docUrl(wid));
-  if (!r.ok) return false;
-  try {
-    const yes = JSON.parse((await r.json())?.fields?.json?.stringValue || "{}").by == "app";
-    onCopy(yes);
-    return yes;
-  } catch {
-    return false;
-  }
+
+// ---- what is kept on the phone, shared between its copies ----
+// On an iPhone the home-screen app and Safari keep separate copies (a widget's link opens Safari).
+// Both use the same Firebase account, so each puts its copy in vault/<account> and takes in the other's.
+type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone">;
+const vaultUrl = (uid: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/vault/${uid}`;
+function merge(a: Vault, b: Vault): Vault {
+  const gone: Record<string, number> = {}, old = Date.now() - 90 * 864e5;
+  for (const [k, t] of [...Object.entries(b.gone || {}), ...Object.entries(a.gone || {})]) if (t > old && t > (gone[k] ?? 0)) gone[k] = t;
+  const mod: Record<string, number> = {};
+  const pick = <T extends { id: string }>(p: string, xa: T[], xb: T[]) => {
+    const out = new Map<string, T>();
+    for (const [x, m] of [[xb, b.mod], [xa, a.mod]] as [T[], Record<string, number>][])
+      for (const it of x || []) {
+        const k = p + it.id, t = m?.[k] ?? 0;
+        if (out.has(it.id) && (mod[k] ?? 0) > t) continue;
+        out.set(it.id, it);
+        if (t) mod[k] = t; else delete mod[k];
+      }
+    return [...out.values()].filter((it) => !(gone[p + it.id] && gone[p + it.id] >= (mod[p + it.id] ?? 0)));
+  };
+  const items = pick("i:", a.items, b.items), anns = pick("a:", a.anns, b.anns);
+  for (const k of Object.keys(mod)) if (gone[k] && gone[k] >= mod[k]) delete mod[k];
+  return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone };
+}
+const vaultOf = (s: Vault): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone });
+let vaultSent = "";
+async function syncVault() {
+  const w = await token(), url = vaultUrl(w.uid), auth = { Authorization: `Bearer ${w.id}` };
+  const r = await fetch(url, { headers: auth });
+  if (!r.ok && r.status != 404) throw new Error("vault " + r.status);
+  const raw = r.ok ? (await r.json())?.fields?.json?.stringValue : "";
+  const there: Vault = raw ? JSON.parse(raw) : { items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {} };
+  const here = vaultOf(getSaved()), m = merge(here, there), mj = JSON.stringify(m);
+  if (mj != JSON.stringify(merge(here, here))) save(m);
+  if (raw && mj == JSON.stringify(merge(there, there))) return;
+  if (mj == vaultSent && raw) return;
+  const p = await fetch(url, { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ fields: { json: { stringValue: mj } } }) });
+  if (p.ok) vaultSent = mj;
 }
 /** bring every page up to date a moment from now; changes that come close together go out once */
 export function syncSoon(cals?: G.Cal[], wait = 1500) {
   if (cals) calsNow = cals;
-  if (!shareReady() || (!Object.keys(getSaved().shares).length && !getSaved().widget)) return;
+  if (!shareReady()) return;
   clearTimeout(timer);
   timer = setTimeout(syncNow, wait);
 }
@@ -230,7 +250,11 @@ async function syncNow() {
   running = true;
   try {
     const wid = getSaved().widget;
-    if (await appWrites(wid).catch(() => true)) return;
+    try {
+      await syncVault();
+    } catch {
+      // next time
+    }
     if (wid) {
       try {
         await applyChecks(wid, calsNow);

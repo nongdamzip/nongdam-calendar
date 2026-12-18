@@ -26,5 +26,14 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/shares/$(id))
         && request.resource.data.keys().size() <= 200;
     }
+    // What the app keeps on the phone, so its copies (Safari, the home-screen app) stay the same: only its own account.
+    match /vault/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, delete: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['json'])
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+    }
   }
 }
