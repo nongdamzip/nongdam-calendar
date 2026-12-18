@@ -4,9 +4,18 @@ import { Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput
 import { D, hm, key, longDay } from "../lib/date";
 import { FONT, Theme, useTheme } from "../lib/theme";
 
+// On the web, Korean letters are not in Inter Tight and come from the system's font: it needs the weight too,
+// or ALD1 shows bold while 엣하트 does not. Inter Tight's own faces are already that weight (no fake bolding: see below).
+const WEIGHT: Record<string, "300" | "600" | "700"> = { [FONT.thin]: "300", [FONT.semi]: "600", [FONT.bold]: "700" };
+if (Platform.OS == "web" && typeof document != "undefined") {
+  const st = document.createElement("style");
+  st.textContent = "*{font-synthesis:none}";
+  document.head.appendChild(st);
+}
 export const T = ({ style, ...p }: TextProps) => {
   const t = useTheme();
-  return <Text {...p} style={[{ color: t.ink, fontFamily: FONT.reg, fontSize: 16 }, style]} />;
+  const w = Platform.OS == "web" ? WEIGHT[(StyleSheet.flatten(style) as any)?.fontFamily] : undefined;
+  return <Text {...p} style={[{ color: t.ink, fontFamily: FONT.reg, fontSize: 16 }, style, w ? { fontWeight: w } : null]} />;
 };
 
 /** a row of buttons where one (or some) is picked */
