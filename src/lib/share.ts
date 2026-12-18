@@ -88,10 +88,9 @@ const keep = async (r: any) => {
 export async function signUp(id: string, pw: string) {
   if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_ 로 4~20글자.");
   const w = await token();
-  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FB.key}`, { idToken: w.id, email: emailOf(id), password: pw, returnSecureToken: true })); }
+  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.key}`, { idToken: w.id, email: emailOf(id), password: pw, returnSecureToken: true })); }
   catch (e) { throw authErr(e); }
-  vaultSent = "";
-  await syncNow();
+  await syncFresh();
 }
 /** sign in to an account made elsewhere: what is on this device is added to it */
 export async function logIn(id: string, pw: string) {
@@ -99,11 +98,13 @@ export async function logIn(id: string, pw: string) {
   try { r = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true }); }
   catch (e) { throw authErr(e); }
   await keep(r);
-  vaultSent = ""; linkInfo.code = "";
-  await syncNow();
+  linkInfo.code = "";
+  await syncFresh();
 }
 /** leave the account on this device: its calendar is taken off this device (it stays in the account) */
 export async function logOut() {
+  await syncFresh(); // what was changed last goes to the account first
+  clearTimeout(timer);
   who = null; vaultSent = ""; linkInfo.code = "";
   await kv.set(WK, "");
   await kv.set(LK, "");
@@ -379,6 +380,13 @@ async function applyChecks(wid: string, cals: G.Cal[]) {
   // done: empty the list, so a tick is applied once
   await fetch(checksUrl(wid), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
   if (google) afterChecks();
+}
+/** a whole sync that starts now (after one that is under way) */
+async function syncFresh() {
+  while (running) await new Promise((r) => setTimeout(r, 100));
+  vaultSent = "";
+  await syncNow();
+  if (syncInfo.vault.startsWith("실패")) throw new Error("동기화를 못 했어: " + syncInfo.vault);
 }
 async function syncNow() {
   if (running) return void (again = true);
