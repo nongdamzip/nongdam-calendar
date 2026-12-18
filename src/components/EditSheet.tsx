@@ -55,7 +55,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     // a new entry is kept in the app; a Google calendar only when picked for it
     const dc = "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
-    setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : false);
+    setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
     setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
@@ -71,7 +71,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
 
   const pickKind = (k: Kind) => {
     setKind(k);
-    if (!x) { setAll(k != "event"); setPriv(k == "todo"); }
+    if (!x) { setAll(true); setPriv(k == "todo"); }
     if (k == "range" && !(f > s) && s) setF(plus(s, 1));
     if (k != "todo" && !s) setS(sel);
   };

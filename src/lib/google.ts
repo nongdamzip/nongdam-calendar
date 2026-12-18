@@ -245,8 +245,9 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** start and end in the shape the API wants */
 export const when = (all: boolean, s: string, f: string, a: string, b: string) =>
   all
-    ? { start: { date: s }, end: { date: plus(f, 1) } }
-    : { start: { dateTime: new Date(`${s}T${a}:00`).toISOString(), timeZone: tz() }, end: { dateTime: new Date(`${f}T${b}:00`).toISOString(), timeZone: tz() } };
+    // the other kind's fields are cleared: a PATCH keeps what it is not given, and Google takes no event with both
+    ? { start: { date: s, dateTime: null, timeZone: null }, end: { date: plus(f, 1), dateTime: null, timeZone: null } }
+    : { start: { date: null, dateTime: new Date(`${s}T${a}:00`).toISOString(), timeZone: tz() }, end: { date: null, dateTime: new Date(`${f}T${b}:00`).toISOString(), timeZone: tz() } };
 
 export function norm(e: any, c: Cal): Entry | null {
   const all = !!e.start?.date;
