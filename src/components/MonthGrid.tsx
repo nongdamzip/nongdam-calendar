@@ -10,7 +10,7 @@ const MAX = 5, HEAD = 26, ONE = 17, RANGE = 17;
 
 /** the month: weeks of seven days with each entry drawn across the days it covers */
 export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void }) {
-  // a computer's wide window has room for when it ends too
+  // times only on a computer's wide window; a phone's cells are too narrow
   const wide = useWindowDimensions().width >= 900;
   const t = useTheme();
   const ink = useInk();
@@ -63,7 +63,7 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }
             const box = { position: "absolute" as const, top: top[r], left: pct(i), width: pct(j - i + 1), paddingHorizontal: 1 };
             const lab = (
               <>
-                {e.kind == "event" && !e.all && e.st ? <T style={{ fontSize: 10, letterSpacing: -0.5, color: e.hol ? c.c : c.tx, opacity: 0.75 }}>{e.st.replace(/^0/, "") + (wide && e.et ? "–" + e.et.replace(/^0/, "") : "")} </T> : null}
+                {e.kind == "event" && !e.all ? (wide && e.st ? <T style={{ fontSize: 10, letterSpacing: -0.5, color: e.hol ? c.c : c.tx, opacity: 0.75 }}>{e.st.replace(/^0/, "") + (e.et ? "–" + e.et.replace(/^0/, "") : "")} </T> : "· ") : null}
                 {e.tag && (!tag || !e.name) ? <T style={{ fontFamily: FONT.bold, fontSize: 11, color: e.hol || e.todo || e.kind == "range" ? c.c : c.tx }}>{e.tag} </T> : null}
                 {e.name}
               </>
