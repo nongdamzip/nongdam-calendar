@@ -116,7 +116,7 @@ export async function closePage(tag: string) {
 // phone, anniversaries), for the Claude widget on the Home Screen. The app sends it whenever it
 // runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
-export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; c?: string };
+export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; b?: 1; c?: string };
 export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const asFeed = (e: Entry): FeedItem => {
@@ -124,7 +124,7 @@ const asFeed = (e: Entry): FeedItem => {
   return {
     k: e.kind, n: e.name, t: e.tag, s: e.s, f: e.f, st: e.all ? "" : e.st, et: e.all ? "" : e.et,
     ...(e.done ? { d: 1 as const } : {}), ...(e.priv ? { p: 1 as const } : {}), ...(e.kind == "ann" ? { note: annNote(e) } : {}),
-    ...(e.src == "google" ? { g: 1 as const } : {}), ...(e.hol ? { h: 1 as const } : {}), ...(h ? { c: h } : {}),
+    ...(e.src == "google" ? { g: 1 as const } : {}), ...(e.hol ? { h: 1 as const } : {}), ...(e.bday ? { b: 1 as const } : {}), ...(h ? { c: h } : {}),
   };
 };
 export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
