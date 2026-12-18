@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, AppState, Easing, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { EntryRow } from "./src/components/EntryRow";
@@ -247,11 +247,61 @@ function Home() {
   }, []);
 
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
+  const goRef = useRef(go); goRef.current = go;
+  // the month slides out and the next one slides in
+  const slideX = useRef(new Animated.Value(0)).current, fade = useRef(new Animated.Value(1)).current;
+  const slideRef = useRef(false);
+  const slide = (n: number) => {
+    if (slideRef.current) return;
+    slideRef.current = true;
+    const w = Math.min(width, 900) * 0.25, ease = Easing.out(Easing.cubic);
+    Animated.parallel([
+      Animated.timing(slideX, { toValue: -n * w, duration: 140, easing: Easing.in(Easing.quad), useNativeDriver: Platform.OS != "web" }),
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: Platform.OS != "web" }),
+    ]).start(() => {
+      goRef.current(n);
+      slideX.setValue(n * w);
+      Animated.parallel([
+        Animated.timing(slideX, { toValue: 0, duration: 260, easing: ease, useNativeDriver: Platform.OS != "web" }),
+        Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: Platform.OS != "web" }),
+      ]).start(() => (slideRef.current = false));
+    });
+  };
+  const slideFn = useRef(slide); slideFn.current = slide;
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
-    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 60) goRef.current(g.dx < 0 ? 1 : -1); },
+    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 60) slideFn.current(g.dx < 0 ? 1 : -1); },
   })).current;
-  const goRef = useRef(go); goRef.current = go;
+  // a Mac trackpad's two-finger sideways drag: the month follows the fingers, then turns over
+  const gridRef = useRef<any>(null);
+  useEffect(() => {
+    const el: HTMLElement | null = Platform.OS == "web" ? gridRef.current : null;
+    if (!el?.addEventListener) return;
+    // keep the browser from going back a page on a sideways swipe
+    document.documentElement.style.overscrollBehaviorX = "none";
+    document.body.style.overscrollBehaviorX = "none";
+    let acc = 0, spent = false, quiet: any;
+    const onWheel = (ev: WheelEvent) => {
+      if (Math.abs(ev.deltaX) <= Math.abs(ev.deltaY) && !acc) return; // up and down: the page scrolls
+      ev.preventDefault();
+      clearTimeout(quiet);
+      // after a turn, the rest of the swipe (and its momentum) is spent until the fingers rest
+      quiet = setTimeout(() => {
+        if (!spent && acc) Animated.parallel([Animated.spring(slideX, { toValue: 0, useNativeDriver: false }), Animated.timing(fade, { toValue: 1, duration: 150, useNativeDriver: false })]).start();
+        acc = 0; spent = false;
+      }, spent ? 260 : 140);
+      if (spent || slideRef.current) return;
+      acc += ev.deltaX;
+      slideX.setValue(-Math.max(-160, Math.min(160, acc * 0.7)));
+      fade.setValue(1 - Math.min(0.5, Math.abs(acc) / 400));
+      if (Math.abs(acc) > 110) {
+        spent = true;
+        slideFn.current(acc > 0 ? 1 : -1);
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => { el.removeEventListener("wheel", onWheel); clearTimeout(quiet); };
+  }, []);
 
   const tick = async (e: Entry) => {
     if (e.locked) return setEdit({ open: true, entry: e });
@@ -295,9 +345,9 @@ function Home() {
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065 }}>{"’" + String(y).slice(2)}</T>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
-          <Btn label="‹" onPress={() => go(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
-          <Btn label="›" onPress={() => go(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <View style={{ flex: 1 }} />
           {signed ? (
             <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setGoogle(""); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
@@ -336,8 +386,10 @@ function Home() {
             </View>
           ))}
         </View>
-        <View {...pan.panHandlers}>
-          <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => { setSel(k); setDayOpen(true); }} />
+        <View ref={gridRef} {...pan.panHandlers} style={{ overflow: "hidden" }}>
+          <Animated.View style={{ transform: [{ translateX: slideX }], opacity: fade }}>
+            <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => { setSel(k); setDayOpen(true); }} />
+          </Animated.View>
         </View>
 
         {undated.length > 0 && (
