@@ -109,6 +109,25 @@ function Home() {
       if (e instanceof G.GErr && e.code == "auth") setSigned(false);
     }
   }, [cur, load]);
+  // the home-screen app can keep running an old version for days: when a newer one is on the site, load it
+  useEffect(() => {
+    if (Platform.OS != "web") return;
+    const check = async () => {
+      try {
+        const mine = [...document.scripts].map((x) => x.src).find((x) => /\/_expo\/static\/js\/web\/index-/.test(x));
+        const html = await (await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" })).text();
+        const now = html.match(/_expo\/static\/js\/web\/index-[a-f0-9]+\.js/)?.[0];
+        // once for each new version, so a stale copy on the way cannot make it reload again and again
+        if (mine && now && !mine.endsWith(now) && sessionStorage.getItem("reloaded") != now) {
+          sessionStorage.setItem("reloaded", now);
+          location.reload();
+        }
+      } catch {}
+    };
+    check();
+    const s = AppState.addEventListener("change", (st) => st == "active" && check());
+    return () => s.remove();
+  }, []);
   useEffect(() => { boot(); }, []);
   useEffect(() => { load(cur); }, [cur]);
   useEffect(() => {
@@ -327,6 +346,18 @@ function Home() {
             }} />
           )}
           {!!wid.msg && <T style={{ fontSize: 14, color: t.blue }}>{wid.msg}</T>}
+          {!!saved.widget && (
+            <View style={{ marginTop: 10 }}>
+              <T style={{ fontSize: 12, color: t.sub }}>
+                {`앱 ${SP.syncInfo.build} · 위젯 보냄 ${SP.syncInfo.sent || "아직"} · 동기화 ${SP.syncInfo.vault || "아직"}${SP.syncInfo.err ? " · 오류 " + SP.syncInfo.err : ""}`}
+              </T>
+              <Btn label={wid.busy ? "보내는 중…" : "위젯 지금 보내기"} disabled={wid.busy} style={{ alignSelf: "flex-start", marginTop: 4 }} textStyle={{ fontSize: 14 }} onPress={async () => {
+                setWid({ ...wid, busy: true });
+                try { await SP.pushNow(cals); } catch {}
+                setWid({ ...wid, busy: false, msg: SP.syncInfo.err ? "보내지 못했어: " + SP.syncInfo.err : "보냈어." });
+              }} />
+            </View>
+          )}
           <Btn label="닫기" onPress={() => setWid({ ...wid, open: false })} style={{ alignSelf: "flex-end" }} />
         </View>
       </Modal>

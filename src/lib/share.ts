@@ -171,6 +171,15 @@ export async function closeWidget() {
 let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = false, calsNow: G.Cal[] = [];
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
+/** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
+export const syncInfo = { build: "6", sent: "", vault: "", err: "" };
+const hhmm = () => new Date().toTimeString().slice(0, 5);
+/** send the widget and the pages now, even if nothing changed */
+export async function pushNow(cals?: G.Cal[]) {
+  if (cals) calsNow = cals;
+  sent.clear();
+  await syncNow();
+}
 
 // ---- what is kept on the phone, shared between its copies ----
 // On an iPhone the home-screen app and Safari keep separate copies (a widget's link opens Safari).
@@ -252,8 +261,9 @@ async function syncNow() {
     const wid = getSaved().widget;
     try {
       await syncVault();
-    } catch {
-      // next time
+      syncInfo.vault = "ok " + hhmm();
+    } catch (e: any) {
+      syncInfo.vault = "실패 " + hhmm() + " " + (e?.message || e);
     }
     if (wid) {
       try {
@@ -266,9 +276,12 @@ async function syncNow() {
         if (!sent.has(wid) || getSaved().shareHash[wid] != feedHash(f)) {
           await putDoc(wid, JSON.stringify(f));
           sent.add(wid);
+          syncInfo.sent = hhmm();
           save((s) => ({ shareHash: { ...s.shareHash, [wid]: feedHash(f) } }));
         }
-      } catch {
+        syncInfo.err = "";
+      } catch (e: any) {
+        syncInfo.err = hhmm() + " " + (e?.message || e);
         // next time
       }
     }
