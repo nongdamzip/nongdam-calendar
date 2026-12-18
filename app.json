@@ -21,7 +21,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.nongdam.calendar"
+      "package": "com.nongdam.calendar",
+      "permissions": [
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -50,6 +54,12 @@
     },
     "experiments": {
       "baseUrl": "/nongdam-calendar"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "45fbcea6-ced8-4d40-a0e5-23a6a84f8eb5"
+      }
+    },
+    "owner": "nongdamzip"
   }
 }
