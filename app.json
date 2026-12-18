@@ -48,7 +48,10 @@
         }
       ]
     ],
-    "scheme": "nongdam",
+    "scheme": [
+      "nongdam",
+      "com.googleusercontent.apps.267774805676-2qdo25s5r3okm6kk9vgsgrf0mp22fmag"
+    ],
     "splash": {
       "backgroundColor": "#FBFAF5"
     },
