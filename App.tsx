@@ -137,6 +137,8 @@ function Home() {
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns]);
   // a to-do ticked on the widget, done in Google: show it
   useEffect(() => { SP.onChecks(() => load(cur)); }, [load, cur]);
+  const [copy, setCopy] = useState(false);
+  useEffect(() => { SP.onBrowserCopy(setCopy); }, []);
   const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };
   const reveal = (id: string) => { if (picked && !picked.has(id)) save({ only: [...saved.only, id] }); };
 
@@ -247,6 +249,7 @@ function Home() {
         {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
         {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 이 폰에 저장해.</Note>}
         {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
+        {copy && <Note t={t}>여긴 사파리야. 할일·구간·기념일은 홈 화면의 NONGDAM 앱에 저장돼 있어서, 여기서 바꾼 건 위젯에 안 들어가. 홈 화면 앱에서 열어줘.</Note>}
 
         <View style={{ flexDirection: "row", marginHorizontal: 12, marginBottom: 6 }}>
           {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d, i) => (
