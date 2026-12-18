@@ -231,7 +231,8 @@ export async function openWidget(cals: G.Cal[]) {
 export async function closeWidget() {
   const id = getSaved().widget;
   if (!id) return;
-  await dropDoc(id);
+  // a feed made by another device (another sign-in) cannot be taken away from here: this device just lets go of it
+  await dropDoc(id).catch((e) => { if (!/403/.test(e?.message || "")) throw e; });
   save((s) => { const shareHash = { ...s.shareHash }; delete shareHash[id]; return { widget: "", widgetT: Date.now(), shareHash }; });
   syncSoon(undefined, 300);
 }
@@ -248,7 +249,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "20", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "21", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
