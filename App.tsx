@@ -667,7 +667,7 @@ function Home() {
                   }} />
               </>
             )}
-            {!!page.msg && <T style={{ fontSize: 14, color: t.red, marginTop: 8 }}>{page.msg}</T>}
+            {!!page.msg && <T style={{ fontSize: 14, color: page.msg.includes("복사") ? t.blue : t.red, marginTop: 8 }}>{page.msg}</T>}
             <T style={{ fontSize: 16, fontFamily: FONT.semi, marginTop: 22 }}>글로 보내기</T>
             <T style={{ fontSize: 14, color: t.sub, marginVertical: 10 }}>{share.info}</T>
             <TextInput editable={false} multiline value={share.text} style={{ maxHeight: 280, minHeight: 120, fontSize: 15, lineHeight: 24, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg }} />
