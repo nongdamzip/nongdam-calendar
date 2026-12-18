@@ -225,6 +225,7 @@ export async function openWidget(cals: G.Cal[]) {
   const f = await buildFeed(cals);
   await putDoc(id, JSON.stringify(f));
   save((s) => ({ widget: id, widgetT: id == s.widget && s.widgetT ? s.widgetT : Date.now(), shareHash: { ...s.shareHash, [id]: feedHash(f) } }));
+  syncSoon(undefined, 300); // into the account
   return id;
 }
 export async function closeWidget() {
@@ -232,6 +233,7 @@ export async function closeWidget() {
   if (!id) return;
   await dropDoc(id);
   save((s) => { const shareHash = { ...s.shareHash }; delete shareHash[id]; return { widget: "", widgetT: Date.now(), shareHash }; });
+  syncSoon(undefined, 300);
 }
 /** take on a widget made on another device (…/?widget=<code>): this device keeps it up to date from now on, and so does the account */
 export const isWidgetCode = (v: string) => /^[a-z0-9]{16}$/.test(v);
