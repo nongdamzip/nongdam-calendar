@@ -11,7 +11,7 @@ import { EditSheet } from "./src/components/EditSheet";
 import { EntryRow } from "./src/components/EntryRow";
 import { useBack } from "./src/components/ink";
 import { MonthGrid } from "./src/components/MonthGrid";
-import { Bar, Btn, Fab, T } from "./src/components/ui";
+import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
 import { setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
@@ -40,7 +40,8 @@ export default function App() {
   );
 }
 
-const srcOf = (e: Entry) => (e.ann || e.hol ? "days" : e.src == "device" ? (e.todo ? "todo" : "device") : e.cal);
+const srcOf = (e: Entry) => (e.ann || e.hol ? "days" : e.src == "device" ? (e.cal.startsWith("sc:") ? e.cal : e.todo ? "todo" : "device") : e.cal);
+const ROLE: Record<string, string> = { owner: "소유자", edit: "편집", view: "보기만" };
 
 function Home() {
   const t = useTheme();
@@ -63,6 +64,12 @@ function Home() {
   const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me }))); }, []);
   const accDone = (msg: string) => { setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false })); boot(); };
+  const [sc, setSc] = useState({ open: false, id: "", name: "", who: "", role: "edit" as "edit" | "view", busy: false, msg: "", arm: false, join: "" });
+  const scRun = async (f: () => Promise<any>, ok: string) => {
+    setSc((o) => ({ ...o, busy: true, msg: "" }));
+    try { const r = await f(); setSc((o) => ({ ...o, busy: false, arm: false, msg: typeof r == "string" && r.startsWith("http") ? r : ok })); return r ?? true; }
+    catch (e: any) { setSc((o) => ({ ...o, busy: false, arm: false, msg: e?.message || "하지 못했어." })); }
+  };
   const [lnk, setLnk] = useState({ open: false, busy: false, msg: "", text: "" });
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
@@ -134,6 +141,19 @@ function Home() {
     return () => s.remove();
   }, []);
   useEffect(() => { boot(); }, []);
+  // opened from a shared calendar's invite link (…/?join=…): join it (after logging in, if need be)
+  useEffect(() => {
+    if (Platform.OS != "web" || !/[?&]join=/.test(location.search)) return;
+    const v = location.search;
+    history.replaceState(null, "", location.pathname);
+    setSc((o) => ({ ...o, open: true, id: "", busy: true, msg: "초대받은 캘린더에 들어가는 중…" }));
+    SP.joinLink(v)
+      .then((r) => {
+        if (r == "wait") { setSc((o) => ({ ...o, open: false, busy: false })); setAcct((o) => ({ ...o, open: true, msg: "공유 캘린더에 초대받았어. 로그인하거나 아이디를 만들면 바로 들어가." })); }
+        else setSc((o) => ({ ...o, busy: false, msg: r == "in" ? "이미 들어와 있는 캘린더야." : "들어왔어! 공유 일정이 내 달력에 같이 보여." }));
+      })
+      .catch((e) => setSc((o) => ({ ...o, busy: false, msg: e?.message || "들어가지 못했어." })));
+  }, []);
   // opened from a "같이 쓰기" link (…/?link=<code>): join that calendar, then take the code out of the address
   useEffect(() => {
     if (Platform.OS != "web" || !/[?&]link=/.test(location.search)) return;
@@ -161,7 +181,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "NONGDAM Cal"], ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals]);
+  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "NONGDAM Cal"], ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -170,7 +190,7 @@ function Home() {
   const live = useMemo(() => {
     const z = plus(gs, gn * 7 - 1);
     return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
-  }, [cache, cur, saved.items, saved.anns, picked]);
+  }, [cache, cur, saved.items, saved.anns, saved.shared, picked]);
   const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
@@ -327,6 +347,11 @@ function Home() {
         <View style={{ position: "absolute", left: 16, bottom: 88 + ins.bottom, minWidth: 220, maxWidth: width - 32, maxHeight: "70%", backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink }}>
           <ScrollView>
             {SP.shareReady() && <Btn label={acct.me ? `계정 · ${acct.me}` : "로그인 / 아이디 만들기"} onPress={() => { setMenu(false); setAcct({ ...acct, open: true, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginTop: 6 }} textStyle={{ fontSize: 14, fontFamily: FONT.semi }} />}
+            <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>공유 캘린더</T>
+            {Object.entries(saved.shared).map(([id, c]) => (
+              <Btn key={id} label={`${c.name} · ${ROLE[c.role]}`} onPress={() => { setMenu(false); setSc({ open: true, id, name: c.name, who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
+            ))}
+            {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 NONGDAM Cal 아이디가 있어야 쓸 수 있어." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
             {sources.map(([id, n]) => {
               const on = !picked || picked.has(id);
@@ -344,6 +369,91 @@ function Home() {
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
             {SP.shareReady() && <Btn label="위젯 연결" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* a shared calendar: make or join one, or run one (people, roles, invite links) */}
+      <Modal visible={sc.open} transparent animationType="slide" onRequestClose={() => setSc({ ...sc, open: false })}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setSc({ ...sc, open: false })} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
+            {(() => {
+              const c = sc.id ? saved.shared[sc.id] : null;
+              const field = { minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg } as const;
+              if (!c) return (
+                <>
+                  <T style={{ fontSize: 22, letterSpacing: -0.8 }}>공유 캘린더</T>
+                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>함께 쓰는 캘린더를 만들고 아이디나 링크로 초대해. 공유 일정은 내 달력에 같이 보여.</T>
+                  <TextInput value={sc.name} onChangeText={(v) => setSc({ ...sc, name: v, msg: "" })} placeholder="캘린더 이름 (예: 가족, 팀)" placeholderTextColor={t.sub} maxLength={40} style={field} />
+                  <Btn kind="solid" label={sc.busy ? "잠시만…" : "만들기"} disabled={sc.busy || !sc.name.trim()} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                    const id = await scRun(() => SP.makeShared(sc.name), "만들었어! 이제 사람을 초대해봐.");
+                    if (id) setSc((o) => ({ ...o, id, name: "" }));
+                  }} />
+                  <T style={{ fontSize: 13, color: t.sub, marginTop: 10 }}>초대 링크를 받았으면 여기에 붙여넣어줘.</T>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TextInput value={sc.join} onChangeText={(v) => setSc({ ...sc, join: v, msg: "" })} placeholder="초대 링크" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} style={[field, { flex: 1 }]} />
+                    <Btn kind="line" label="참여" disabled={sc.busy || !SP.isJoin(sc.join)} onPress={() => scRun(() => SP.joinLink(sc.join), "들어왔어! 공유 일정이 내 달력에 같이 보여.")} />
+                  </View>
+                </>
+              );
+              const owner = c.role == "owner";
+              return (
+                <>
+                  <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{c.name}</T>
+                  <T style={{ fontSize: 13, color: t.sub }}>{`내 권한: ${ROLE[c.role]}`}{c.role == "view" ? " · 일정을 볼 수만 있어." : ""}</T>
+                  {owner && (
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TextInput value={sc.name} onChangeText={(v) => setSc({ ...sc, name: v, msg: "" })} placeholder="새 이름" placeholderTextColor={t.sub} maxLength={40} style={[field, { flex: 1 }]} />
+                      <Btn label="이름 바꾸기" disabled={sc.busy || !sc.name.trim() || sc.name.trim() == c.name} onPress={() => scRun(() => SP.renameShared(sc.id, sc.name), "바꿨어.")} />
+                    </View>
+                  )}
+                  <T style={{ fontSize: 12, color: t.sub, marginTop: 6 }}>함께 쓰는 사람</T>
+                  {Object.entries(c.people).sort((a, b) => (a[1].role == "owner" ? -1 : b[1].role == "owner" ? 1 : a[1].id.localeCompare(b[1].id))).map(([uid, p]) => (
+                    <View key={uid} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40, borderBottomWidth: 1, borderColor: t.hair }}>
+                      <T style={{ fontSize: 15, flex: 1, fontFamily: FONT.mono }}>{p.id}{uid == SP.myUid() ? " (나)" : ""}</T>
+                      {owner && p.role != "owner" ? (
+                        <>
+                          <Seg items={[["edit", "편집"], ["view", "보기만"]]} on={(r) => r == p.role} pick={(r) => r != p.role && scRun(() => SP.setRole(sc.id, uid, r as any), "바꿨어.")} />
+                          <Btn kind="danger" label="빼기" disabled={sc.busy} onPress={() => scRun(() => SP.setRole(sc.id, uid, null), `${p.id}을(를) 뺐어.`)} textStyle={{ fontSize: 13 }} />
+                        </>
+                      ) : <T style={{ fontSize: 13, color: t.sub }}>{ROLE[p.role]}</T>}
+                    </View>
+                  ))}
+                  {owner && (
+                    <>
+                      <T style={{ fontSize: 12, color: t.sub, marginTop: 10 }}>초대하기</T>
+                      <Seg items={[["edit", "편집 가능"], ["view", "보기만"]]} on={(r) => r == sc.role} pick={(r) => setSc({ ...sc, role: r as any })} />
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <TextInput value={sc.who} onChangeText={(v) => setSc({ ...sc, who: v.toLowerCase().replace(/\s/g, ""), msg: "" })} placeholder="상대 아이디" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} style={[field, { flex: 1, fontFamily: FONT.mono }]} />
+                        <Btn kind="solid" label="아이디로 초대" disabled={sc.busy || !sc.who} onPress={async () => { if (await scRun(() => SP.inviteId(sc.id, sc.who, sc.role), `${sc.who}을(를) 초대했어. 상대 달력에 바로 보여.`) !== undefined) setSc((o) => ({ ...o, who: "" })); }} />
+                      </View>
+                      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                        <Btn kind="line" label={`${sc.role == "edit" ? "편집" : "보기"} 초대 링크 복사`} disabled={sc.busy} onPress={async () => {
+                          const url = await scRun(() => SP.makeLink(sc.id, sc.role), "");
+                          if (url) { await Clipboard.setStringAsync(url); setSc((o) => ({ ...o, msg: `링크를 복사했어. 받은 사람은 아이디로 로그인하면 ${sc.role == "edit" ? "편집" : "보기"} 권한으로 들어와.` })); if (Platform.OS != "web") Share.share({ message: url }); }
+                        }} />
+                        {Object.keys(c.links).length > 0 && <Btn label="링크 모두 끄기" disabled={sc.busy} onPress={() => scRun(() => SP.dropLinks(sc.id), "초대 링크를 껐어. 이미 들어온 사람은 그대로야.")} textStyle={{ fontSize: 13, color: t.sub }} />}
+                      </View>
+                    </>
+                  )}
+                  <View style={{ height: 8 }} />
+                  {owner ? (
+                    <Btn kind="danger" label={sc.arm ? "정말 지울까? 모두에게서 사라져" : "캘린더 지우기"} disabled={sc.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                      if (!sc.arm) return setSc({ ...sc, arm: true });
+                      if ((await scRun(() => SP.deleteShared(sc.id), "지웠어.")) !== undefined) setSc((o) => ({ ...o, id: "" }));
+                    }} />
+                  ) : (
+                    <Btn kind="danger" label={sc.arm ? "정말 나갈까?" : "이 캘린더에서 나가기"} disabled={sc.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                      if (!sc.arm) return setSc({ ...sc, arm: true });
+                      if ((await scRun(() => SP.leaveShared(sc.id), "나왔어.")) !== undefined) setSc((o) => ({ ...o, id: "" }));
+                    }} />
+                  )}
+                </>
+              );
+            })()}
+            {!!sc.msg && <T selectable style={{ fontSize: 14, color: t.blue }}>{sc.msg}</T>}
+            <Btn label="닫기" onPress={() => setSc({ ...sc, open: false })} style={{ alignSelf: "flex-end" }} />
           </ScrollView>
         </View>
       </Modal>

@@ -18,8 +18,11 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
-  const { tags } = useSaved();
+  const { tags, shared } = useSaved();
   const write = cals.filter((c) => !c.hol && c.write);
+  // the app's own places: the person's calendar and the shared ones they may change
+  const mine = [["device", "NONGDAM Cal (내 캘린더)"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
+  const local = (c: string) => mine.some(([id]) => id == c);
   const [kind, setKind] = useState<Kind>("event");
   const [name, setName] = useState("");
   const [tg, setTg] = useState("");
@@ -54,7 +57,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
     setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : false);
     setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
-    setCal(e ? (e.src == "google" ? e.cal : "device") : dc); setCol(e ? own(e) : "");
+    setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
     const r = e?.rec ? newR() : parseR(e?.recur, e?.s || sel);
@@ -73,7 +76,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? "device" : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : "device") : cal, color: col, R, ann: an });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an });
 
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
@@ -91,7 +94,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
       return run(() => saveEntry(x, V), "", "days");
     }
     if (!s && (!isTodo || R.f)) return fail("start");
-    if (!isTodo && V.cal != "device" && !write.some((c) => c.id == V.cal)) return setErr("저장할 구글 캘린더가 없어.");
+    if (!isTodo && !local(V.cal) && !write.some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어.");
     if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
     if (R.f && R.f != "KEEP") {
       if (R.e == "until" && !(R.until >= s)) return fail("until");
@@ -102,7 +105,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     const src = isTodo ? "todo" : V.cal;
     if (!x?.rec) return run(() => saveEntry(x, V, "one", R0), V.s, src);
     // one day of a series: ask which part the change is for
-    const ch = { name: V.name != x.name, g: V.tag != x.tag, all: V.all != x.all, pv: priv != x.priv, col: col != own(x), c: V.cal != (x.src == "google" ? x.cal : "device"), s: s != x.s,
+    const ch = { name: V.name != x.name, g: V.tag != x.tag, all: V.all != x.all, pv: priv != x.priv, col: col != own(x), c: V.cal != (x.cal || "device"), s: s != x.s,
       len: span(s, V.f) != span(x.s, x.all ? x.f : x.re), time: !V.all && (st != x.st || et != x.et), kind: kind != x.kind, rule: buildR(x.s, x.all, R) != R0 };
     if (!Object.values(ch).some(Boolean)) return onClose();
     const keep = series?.o.f == "KEEP", w = isTodo || x.src == "device" ? "할일" : "일정";
@@ -155,7 +158,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
-            <T style={{ fontSize: 14, color: t.sub }}>{x!.bday ? "구글 연락처의 생일이라 연락처에서 고쳐줘." : x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기만 할 수 있는 공유 캘린더의 일정이야." : x!.bday ? "구글 연락처의 생일이라 연락처에서 고쳐줘." : x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
           ) : (
             <>
               {!x?.ann && (
@@ -257,11 +260,11 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
               </View>
               {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>구간은 앱에만 저장돼. 구글 캘린더에는 올리지 않아.</T>}
-              {!isTodo && !isAnn && kind != "range" && (
+              {!isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google") && (
                 <>
                   <Label>저장할 캘린더</Label>
                   <View style={{ gap: 6 }}>
-                    {[["device", "NONGDAM Cal (앱에 저장)"], ...write.map((c) => [c.id, "구글 · " + c.full])].map(([id, n]) => (
+                    {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, "구글 · " + c.full]))].map(([id, n]) => (
                       <Pressable key={id} onPress={() => setCal(id)} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
                         style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
                         <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>

@@ -3,8 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { addMonths, plus, today } from "./date";
 import * as G from "./google";
-import { Entry, annNote, annsIn, itemsIn } from "./model";
-import { Saved, getSaved, save, tagIndex } from "./store";
+import { Entry, annNote, annsIn, itemsIn, roCals } from "./model";
+import { Role, Saved, Shared, getSaved, save, tagIndex } from "./store";
 import { own, toggle } from "./actions";
 
 // A project's share page: the app writes the project's schedule to Firestore,
@@ -109,7 +109,8 @@ export async function logOut() {
   who = null; vaultSent = ""; linkInfo.code = "";
   await kv.set(WK, "");
   await kv.set(LK, "");
-  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, widget: "", shares: {}, shareHash: {}, widgetG: [] });
+  roCals.clear();
+  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, shared: {}, widget: "", shares: {}, shareHash: {}, widgetG: [] });
 }
 const docUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/shares/${id}`;
 async function putDoc(id: string, json: string) {
@@ -238,7 +239,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "9", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "10", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -337,17 +338,240 @@ export async function joinCode(input: string) {
 let vaultSent = "";
 async function syncVault() {
   const w = await token(), auth = { Authorization: `Bearer ${w.id}` };
-  // with an account, the calendar is cals/<account> (members: who may use it; only it for now)
+  if (accountId()) {
+    // shared calendars must not stop the person's own calendar from syncing
+    try {
+      await myName(w, auth);
+      await syncShared(w, auth);
+      await joinWaiting();
+      syncInfo.err = syncInfo.err.startsWith("공유") ? "" : syncInfo.err;
+    } catch (e: any) {
+      syncInfo.err = "공유 " + (e?.message || e);
+    }
+  }
+  // with an account, the calendar is cals/<account>; without, the code's sync/<code>
   const url = accountId() ? calUrl(w.uid) : syncUrl(await myCode(w, auth));
   const raw = await readDoc(url, auth);
   const there: Vault = raw ? JSON.parse(raw) : EMPTY;
-  const here = vaultOf(getSaved()), m = merge(here, there), mj = JSON.stringify(m);
-  if (mj != JSON.stringify(merge(here, here))) save(m);
+  // only the person's own items go here; the shared calendars' are kept in theirs
+  const s = getSaved(), here = { ...vaultOf(s), items: s.items.filter((i) => !i.cal) };
+  const m = merge(here, there), mj = JSON.stringify(m);
+  if (mj != JSON.stringify(merge(here, here))) save((st) => ({ ...m, items: [...m.items, ...st.items.filter((i) => i.cal)] }));
   if (raw && mj == JSON.stringify(merge(there, there))) return;
   if (mj == vaultSent && raw) return;
   await writeDoc(url, auth, mj);
   vaultSent = mj;
 }
+
+// ---- shared calendars ----
+// cals/<20 letters>: { name, owner, members: [uid…], people: { uid: { id, role } }, links: { token: role }, json, via }.
+// Firebase rules decide who may do what (firebase/firestore.rules): the owner runs it, "edit" changes the items, "view" only reads.
+const DOCS = () => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents`;
+const dec = (v: any): any =>
+  v == null ? null
+  : "stringValue" in v ? v.stringValue
+  : "arrayValue" in v ? (v.arrayValue.values || []).map(dec)
+  : "mapValue" in v ? decF(v.mapValue.fields || {})
+  : "integerValue" in v ? +v.integerValue
+  : "booleanValue" in v ? v.booleanValue
+  : null;
+const decF = (f: Record<string, any>) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, dec(v)]));
+const enc = (x: any): any =>
+  typeof x == "string" ? { stringValue: x }
+  : Array.isArray(x) ? { arrayValue: { values: x.map(enc) } }
+  : x && typeof x == "object" ? { mapValue: { fields: Object.fromEntries(Object.entries(x).map(([k, v]) => [k, enc(v)])) } }
+  : typeof x == "number" ? { integerValue: String(x) }
+  : typeof x == "boolean" ? { booleanValue: x }
+  : { nullValue: null };
+const bq = (uid: string) => "`" + uid + "`"; // a uid as a field name
+async function fs(path: string, auth: Record<string, string>, init: RequestInit = {}) {
+  const r = await fetch(DOCS() + path, { ...init, headers: { ...auth, "Content-Type": "application/json" } });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    const e: any = new Error(r.status == 403 ? "권한이 없어." : r.status == 404 ? "찾지 못했어." : j?.error?.message || "firestore " + r.status);
+    e.status = r.status;
+    throw e;
+  }
+  return r.json();
+}
+const mask = (keys: string[]) => keys.map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+async function auth0() {
+  const w = await token();
+  if (!accountId()) throw new Error("먼저 NONGDAM Cal 아이디로 로그인해줘.");
+  return { w, auth: { Authorization: `Bearer ${w.id}` } };
+}
+const rnd = (n: number) => {
+  const c = "abcdefghjkmnpqrstuvwxyz23456789", b = Crypto.getRandomBytes(n);
+  return [...b].map((x) => c[x % c.length]).join("");
+};
+
+// users/<id> → { uid }: lets the owner find someone by their id
+let named = "";
+async function myName(w: Who, auth: Record<string, string>) {
+  const id = accountId();
+  if (!id || named == id) return;
+  try {
+    await fs(`/users/${id}?currentDocument.exists=false`, auth, { method: "PATCH", body: JSON.stringify({ fields: { uid: { stringValue: w.uid } } }) });
+  } catch (e: any) {
+    if (e.status != 400 && e.status != 409) throw e; // 400/409: there already
+  }
+  named = id;
+}
+
+async function syncShared(w: Who, auth: Record<string, string>) {
+  const rows: any[] = await fs(":runQuery", auth, {
+    method: "POST",
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "cals" }], where: { fieldFilter: { field: { fieldPath: "members" }, op: "ARRAY_CONTAINS", value: { stringValue: w.uid } } } } }),
+  });
+  const list = rows.filter((x) => x.document).map((x) => ({ id: x.document.name.split("/").pop() as string, f: decF(x.document.fields || {}) })).filter((x) => x.id != w.uid);
+  const meta: Record<string, Shared> = {};
+  roCals.clear();
+  for (const { id, f } of list) {
+    const role: Role = f.people?.[w.uid]?.role || "view";
+    meta[id] = { name: f.name || "공유 캘린더", owner: f.owner, role, people: f.people || {}, links: f.links || {} };
+    if (role == "view") roCals.add(id);
+  }
+  const s = getSaved();
+  let items = s.items.filter((i) => !i.cal || meta[i.cal]); // a calendar left or deleted: its items go
+  let mod = s.mod, gone = s.gone;
+  for (const { id, f } of list) {
+    const there: Vault = f.json ? JSON.parse(f.json) : EMPTY;
+    const strip = (x: any[]) => x.map(({ cal, ...i }) => i);
+    const here: Vault = { ...EMPTY, items: strip(items.filter((i) => i.cal == id)), mod, gone };
+    const theirs: Vault = { ...EMPTY, items: there.items || [], mod: there.mod || {}, gone: there.gone || {} };
+    const m = merge(here, theirs);
+    items = [...items.filter((i) => i.cal != id), ...m.items.map((i) => ({ ...i, cal: id }))];
+    mod = { ...mod, ...m.mod };
+    gone = { ...gone, ...m.gone };
+    // only what is this calendar's goes back to it
+    const keys = new Set(m.items.map((i) => "i:" + i.id));
+    const ever = new Set([...here.items, ...theirs.items].map((i) => "i:" + i.id));
+    const out = JSON.stringify({ ...EMPTY, items: m.items, mod: Object.fromEntries(Object.entries(m.mod).filter(([k]) => keys.has(k))), gone: Object.fromEntries(Object.entries(m.gone).filter(([k]) => k in theirs.gone || ever.has(k))) });
+    if (meta[id].role != "view" && JSON.stringify(m.items) != JSON.stringify(merge(theirs, theirs).items))
+      await fs(`/cals/${id}?${mask(["json"])}`, auth, { method: "PATCH", body: JSON.stringify({ fields: { json: { stringValue: out } } }) });
+  }
+  const now = getSaved();
+  if (JSON.stringify(items) != JSON.stringify(now.items) || JSON.stringify(meta) != JSON.stringify(now.shared) || JSON.stringify(mod) != JSON.stringify(now.mod) || JSON.stringify(gone) != JSON.stringify(now.gone))
+    save((st) => ({ items: [...items.filter((i) => i.cal), ...st.items.filter((i) => !i.cal)], shared: meta, mod: { ...st.mod, ...mod }, gone: { ...st.gone, ...gone } }));
+}
+
+/** a new shared calendar, owned by this account */
+export async function makeShared(name: string) {
+  const { w, auth } = await auth0();
+  const id = rnd(20), me = accountId();
+  await fs(`/cals/${id}?currentDocument.exists=false`, auth, {
+    method: "PATCH",
+    body: JSON.stringify({ fields: { name: enc(name.trim().slice(0, 40) || "공유 캘린더"), owner: enc(w.uid), members: enc([w.uid]), people: enc({ [w.uid]: { id: me, role: "owner" } }), links: { mapValue: { fields: {} } }, json: enc(JSON.stringify(EMPTY)) } }),
+  });
+  await syncFresh();
+  return id;
+}
+/** the owner changes who is in it: people as it should be */
+async function setPeople(id: string, people: Shared["people"], extra: Record<string, any> = {}) {
+  const { auth } = await auth0();
+  const fields = { members: enc(Object.keys(people)), people: enc(people), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, enc(v)])) };
+  await fs(`/cals/${id}?${mask(Object.keys(fields))}`, auth, { method: "PATCH", body: JSON.stringify({ fields }) });
+  await syncFresh();
+}
+/** invite someone by their NONGDAM Cal id */
+export async function inviteId(id: string, who: string, role: Role) {
+  const { auth } = await auth0();
+  const name = who.trim().toLowerCase();
+  if (!idOk(name)) throw new Error("아이디를 다시 확인해줘.");
+  let uid = "";
+  try { uid = dec((await fs(`/users/${name}`, auth)).fields?.uid); } catch (e: any) { if (e.status != 404) throw e; }
+  if (!uid) throw new Error("그런 아이디가 없어. (상대가 한 번 로그인해서 앱을 열어야 찾을 수 있어.)");
+  const c = getSaved().shared[id];
+  if (c.people[uid]) throw new Error("이미 들어와 있어.");
+  await setPeople(id, { ...c.people, [uid]: { id: name, role } });
+}
+export async function setRole(id: string, uid: string, role: Role | null) {
+  const c = getSaved().shared[id], people = { ...c.people };
+  if (role) people[uid] = { ...people[uid], role };
+  else delete people[uid];
+  await setPeople(id, people);
+}
+export async function renameShared(id: string, name: string) {
+  const { auth } = await auth0();
+  await fs(`/cals/${id}?${mask(["name"])}`, auth, { method: "PATCH", body: JSON.stringify({ fields: { name: enc(name.trim().slice(0, 40) || "공유 캘린더") } }) });
+  await syncFresh();
+}
+/** an invite link: whoever opens it (with an id) joins with that role */
+export async function makeLink(id: string, role: Exclude<Role, "owner">) {
+  const { auth } = await auth0();
+  const c = getSaved().shared[id];
+  const token = Object.entries(c.links).find(([, r]) => r == role)?.[0] || rnd(16);
+  if (!c.links[token]) {
+    await fs(`/cals/${id}?${mask(["links"])}`, auth, { method: "PATCH", body: JSON.stringify({ fields: { links: enc({ ...c.links, [token]: role }) } }) });
+    await syncFresh();
+  }
+  return `${SITE}/?join=${id}.${token}.${role == "edit" ? "e" : "v"}`;
+}
+export async function dropLinks(id: string) {
+  const { auth } = await auth0();
+  await fs(`/cals/${id}?${mask(["links"])}`, auth, { method: "PATCH", body: JSON.stringify({ fields: { links: { mapValue: { fields: {} } } } }) });
+  await syncFresh();
+}
+const parseJoin = (v: string) => {
+  const m = v.match(/([a-z0-9]{20})\.([a-z0-9]{16})\.([ev])/);
+  return m ? { id: m[1], token: m[2], role: (m[3] == "e" ? "edit" : "view") as Role } : null;
+};
+export const isJoin = (v: string) => !!parseJoin(v);
+const JK = "nd-join";
+/** join with an invite link; without an id yet it waits until there is one */
+export async function joinLink(v: string) {
+  const j = parseJoin(v);
+  if (!j) throw new Error("초대 링크가 맞지 않아.");
+  await token();
+  if (!accountId()) {
+    await kv.set(JK, v);
+    return "wait";
+  }
+  const { w, auth } = await auth0();
+  if (getSaved().shared[j.id]) return "in";
+  await fs(":commit", auth, {
+    method: "POST",
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `projects/${FB.project}/databases/(default)/documents/cals/${j.id}`, fields: { people: { mapValue: { fields: { [w.uid]: enc({ id: accountId(), role: j.role }) } } }, via: enc(j.token) } },
+        updateMask: { fieldPaths: [`people.${bq(w.uid)}`, "via"] },
+        updateTransforms: [{ fieldPath: "members", appendMissingElements: { values: [enc(w.uid)] } }],
+        currentDocument: { exists: true },
+      }],
+    }),
+  }).catch((e) => { throw e.status == 403 || e.status == 404 ? new Error("이 초대 링크는 꺼졌거나 맞지 않아.") : e; });
+  await kv.set(JK, "");
+  await syncFresh();
+  return "joined";
+}
+async function joinWaiting() {
+  const v = await kv.get(JK);
+  // not awaited: joining syncs again, after the sync this runs in
+  if (v) await kv.set(JK, "").then(() => void joinLink(v).catch(() => {}));
+}
+/** leave a calendar someone else owns */
+export async function leaveShared(id: string) {
+  const { w, auth } = await auth0();
+  await fs(":commit", auth, {
+    method: "POST",
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `projects/${FB.project}/databases/(default)/documents/cals/${id}`, fields: {} },
+        updateMask: { fieldPaths: [`people.${bq(w.uid)}`] },
+        updateTransforms: [{ fieldPath: "members", removeAllFromArray: { values: [enc(w.uid)] } }],
+        currentDocument: { exists: true },
+      }],
+    }),
+  });
+  await syncFresh();
+}
+export async function deleteShared(id: string) {
+  const { auth } = await auth0();
+  await fs(`/cals/${id}`, auth, { method: "DELETE" });
+  await syncFresh();
+}
+/** uid of this account (to find "me" among the people) */
+export const myUid = () => who?.uid || "";
 /** bring every page up to date a moment from now; changes that come close together go out once */
 export function syncSoon(cals?: G.Cal[], wait = 1500) {
   if (cals) calsNow = cals;

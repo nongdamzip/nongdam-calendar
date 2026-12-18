@@ -44,22 +44,64 @@ service cloud.firestore {
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000;
     }
-    // A calendar of an account (cals/<account id>): its members use it. Sharing with others comes later.
+    // Calendars of accounts. cals/<account uid>: the person's own. cals/<20 letters>: a shared one, with
+    // owner, people { uid: { id, role } } (role "owner", "edit" or "view"), members (the same uids, for finding them)
+    // and links { token: role } (invite links).
     match /cals/{cal} {
-      allow get: if request.auth != null
-        && (cal == request.auth.uid || request.auth.uid in resource.data.members);
-      allow list, delete: if false;
-      allow create: if request.auth != null && cal == request.auth.uid
-        && request.auth.token.email != null
-        && request.resource.data.keys().hasOnly(['json', 'members'])
-        && request.resource.data.members == [request.auth.uid]
-        && request.resource.data.json is string
-        && request.resource.data.json.size() < 900000;
-      allow update: if request.auth != null && request.auth.uid in resource.data.members
-        && request.resource.data.keys().hasOnly(['json', 'members'])
-        && request.resource.data.members == resource.data.members
-        && request.resource.data.json is string
-        && request.resource.data.json.size() < 900000;
+      function me() { return request.auth.uid; }
+      function hasId() { return request.auth != null && request.auth.token.email != null; }
+      function was() { return resource.data; }
+      function now() { return request.resource.data; }
+      function changed() { return now().diff(was()).affectedKeys(); }
+      function okJson() { return now().json is string && now().json.size() < 900000; }
+      function shared() { return cal.size() == 20; }
+
+      allow get: if request.auth != null && (cal == me() || me() in resource.data.members);
+      allow list: if request.auth != null && me() in resource.data.members;
+
+      // the person's own
+      allow create, update: if hasId() && cal == me()
+        && now().keys().hasOnly(['json', 'members']) && now().members == [me()] && okJson();
+
+      // a new shared one
+      allow create: if hasId() && shared()
+        && now().keys().hasOnly(['name', 'owner', 'members', 'people', 'links', 'json'])
+        && now().owner == me() && now().members == [me()]
+        && now().people.keys().hasOnly([me()]) && now().people[me()].role == 'owner'
+        && now().links.size() == 0
+        && now().name is string && now().name.size() <= 40 && okJson();
+      // its owner: name, people and links
+      allow update: if hasId() && shared() && was().owner == me()
+        && changed().hasOnly(['name', 'members', 'people', 'links', 'json'])
+        && now().people[me()].role == 'owner'
+        && now().members.toSet() == now().people.keys().toSet()
+        && now().name is string && now().name.size() <= 40 && okJson();
+      // someone who may change it: the items only
+      allow update: if hasId() && shared() && me() in was().members && was().people[me()].role == 'edit'
+        && changed().hasOnly(['json']) && okJson();
+      // joining with an invite link: oneself, with the link's role, under one's own id
+      allow update: if hasId() && shared() && !(me() in was().members)
+        && changed().hasOnly(['members', 'people', 'via'])
+        && now().via in was().links
+        && now().members.toSet() == was().members.toSet().union([me()].toSet())
+        && now().people.diff(was().people).affectedKeys().hasOnly([me()])
+        && now().people[me()].keys().hasOnly(['id', 'role'])
+        && now().people[me()].role == was().links[now().via]
+        && request.auth.token.email == now().people[me()].id + '@nongdamcal.app';
+      // leaving (not the owner)
+      allow update: if hasId() && shared() && me() in was().members && was().owner != me()
+        && changed().hasOnly(['members', 'people'])
+        && now().members.toSet() == was().members.toSet().difference([me()].toSet())
+        && now().people.diff(was().people).affectedKeys().hasOnly([me()])
+        && !(me() in now().people);
+      allow delete: if hasId() && shared() && resource.data.owner == me();
+    }
+    // An id -> its account, so an owner can invite someone by id. Each account writes its own once.
+    match /users/{id} {
+      allow get: if request.auth != null;
+      allow list, update, delete: if false;
+      allow create: if request.auth != null && request.auth.token.email == id + '@nongdamcal.app'
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
     }
   }
 }

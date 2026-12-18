@@ -57,10 +57,14 @@ const exLines = (m: Entry) => m.recur.filter((l) => !/^RRULE:/.test(l));
 
 // ---------- writing ----------
 
+/** kept in the app (the person's own or a shared calendar's "sc:<id>"), not in Google */
+export const isLocal = (cal: string) => cal == "device" || cal.startsWith("sc:");
+
 function newItem(V: Vals, s = V.s, f = V.f, rep = ""): Item {
   return {
     id: newId(), kind: V.kind == "ann" ? "event" : V.kind, name: V.name, tag: V.tag, s, f: V.kind == "todo" ? s : f,
     all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, rep, done: false, doneOn: [], skip: [], made: Date.now(),
+    ...(V.cal.startsWith("sc:") ? { cal: V.cal.slice(3) } : {}),
   };
 }
 function gBody(V: Vals, s: string, f: string, rule: string, extra: string[] = []) {
@@ -90,7 +94,7 @@ async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
     s = plus(s, by);
     f = plus(f, by);
   }
-  if (V.kind == "todo" || V.cal == "device") {
+  if (V.kind == "todo" || isLocal(V.cal)) {
     upsertItem(newItem(V, s, f, rule == "KEEP" ? "" : rule));
     return;
   }
@@ -101,6 +105,7 @@ async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
 /** take away what x stands for */
 export async function remove(x: Entry, w: Scope = "one") {
   if (x.src == "ann") return dropAnn(x.ann!.id);
+  if (x.src == "device" && x.locked) throw new Error("보기만 할 수 있는 공유 캘린더야.");
   if (x.src == "device") {
     const it = itemOf(x);
     if (!it) return;
@@ -118,6 +123,7 @@ export async function remove(x: Entry, w: Scope = "one") {
 }
 
 export async function toggle(x: Entry) {
+  if (x.locked && x.src == "device") return;
   if (x.src == "device") {
     const it = itemOf(x)!;
     if (x.rec) patchItem(it.id, { doneOn: x.done ? it.doneOn.filter((d) => d != x.s) : [...it.doneOn, x.s] });
@@ -130,8 +136,10 @@ export async function toggle(x: Entry) {
 /** save the sheet: x is the entry being edited (null for a new one), w the part of a series it applies to */
 export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 = "") {
   if (!x) return create(V);
-  const target = V.kind == "ann" ? "ann" : V.kind == "todo" || V.cal == "device" ? "device" : "google";
-  const moved = target != x.src || (target == "google" && V.cal != x.cal);
+  if (x.locked) throw new Error("보기만 할 수 있는 공유 캘린더야.");
+  const target = V.kind == "ann" ? "ann" : V.kind == "todo" || isLocal(V.cal) ? "device" : "google";
+  // into another calendar (Google's, the person's own or a shared one): made anew there
+  const moved = target != x.src || (target != "ann" && V.cal != (x.cal || "device"));
 
   if (target == "ann" && x.src == "ann") {
     upsertAnn({ id: x.ann!.id, name: V.name, color: V.color, ...V.ann });

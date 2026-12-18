@@ -57,6 +57,7 @@ export type Item = {
   doneOn: string[];
   skip: string[];
   made: number;
+  cal?: string; // a shared calendar's id; none for the person's own
 };
 export type Ann = { id: string; name: string; m: number; d: number; y: number; lunar: boolean; leap: boolean; color: string };
 
@@ -67,6 +68,8 @@ export const split = (s: string) => {
 export const join = (o: { todo?: boolean; done?: boolean; tag: string; name: string }) =>
   (o.todo ? (o.done ? "☑ " : "☐ ") : "") + (o.tag ? `[${o.tag}] ` : "") + o.name;
 
+/** shared calendars this person may only look at (their items are drawn locked) */
+export const roCals = new Set<string>();
 const base = { hol: false, off: false, locked: false, rec: false, mid: "", recur: [] as string[], hex: "", priv: false, done: false, todo: false };
 
 /** device items between a and z, a repeating one once for each of its days */
@@ -77,7 +80,8 @@ export function itemsIn(items: Item[], a: string, z: string): Entry[] {
       ...base,
       id: rec ? it.id + "@" + d : it.id,
       src: "device",
-      cal: "device",
+      cal: it.cal ? "sc:" + it.cal : "device",
+      locked: !!it.cal && roCals.has(it.cal),
       kind: it.kind,
       title: join({ tag: it.tag, name: it.name }),
       tag: it.tag,
