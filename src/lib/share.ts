@@ -239,7 +239,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "10", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "11", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -251,7 +251,7 @@ export async function pushNow(cals?: G.Cal[]) {
 // ---- what is kept on the phone, shared between its copies ----
 // On an iPhone the home-screen app and Safari keep separate copies (a widget's link opens Safari).
 // Both use the same Firebase account, so each puts its copy in vault/<account> and takes in the other's.
-type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone">;
+type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone"> & { google?: Saved["google"] };
 const vaultUrl = (uid: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/vault/${uid}`;
 function merge(a: Vault, b: Vault): Vault {
   const gone: Record<string, number> = {}, old = Date.now() - 90 * 864e5;
@@ -270,9 +270,10 @@ function merge(a: Vault, b: Vault): Vault {
   };
   const items = pick("i:", a.items, b.items), anns = pick("a:", a.anns, b.anns);
   for (const k of Object.keys(mod)) if (gone[k] && gone[k] >= mod[k]) delete mod[k];
-  return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone };
+  const google = (a.google?.t ?? 0) >= (b.google?.t ?? 0) ? a.google : b.google;
+  return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone, ...(google ? { google } : {}) };
 }
-const vaultOf = (s: Vault): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone });
+const vaultOf = (s: Vault): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone, google: s.google });
 // Other devices (a computer's browser, the iPhone app) have their own Firebase accounts. They join with a code:
 // the data then lives in sync/<code>, and vault/<account> only says which code ({"link": code}).
 // Whoever knows the code can read and change it, so it is long and never shown in a page or a feed.
@@ -356,7 +357,7 @@ async function syncVault() {
   // only the person's own items go here; the shared calendars' are kept in theirs
   const s = getSaved(), here = { ...vaultOf(s), items: s.items.filter((i) => !i.cal) };
   const m = merge(here, there), mj = JSON.stringify(m);
-  if (mj != JSON.stringify(merge(here, here))) save((st) => ({ ...m, items: [...m.items, ...st.items.filter((i) => i.cal)] }));
+  if (mj != JSON.stringify(merge(here, here))) save((st) => ({ ...m, google: m.google || st.google, items: [...m.items, ...st.items.filter((i) => i.cal)] }));
   if (raw && mj == JSON.stringify(merge(there, there))) return;
   if (mj == vaultSent && raw) return;
   await writeDoc(url, auth, mj);
@@ -437,8 +438,8 @@ async function syncShared(w: Who, auth: Record<string, string>) {
   for (const { id, f } of list) {
     const there: Vault = f.json ? JSON.parse(f.json) : EMPTY;
     const strip = (x: any[]) => x.map(({ cal, ...i }) => i);
-    const here: Vault = { ...EMPTY, items: strip(items.filter((i) => i.cal == id)), mod, gone };
-    const theirs: Vault = { ...EMPTY, items: there.items || [], mod: there.mod || {}, gone: there.gone || {} };
+    const here: Vault = { ...EMPTY, items: strip(items.filter((i) => i.cal == id)), mod, gone, google: undefined };
+    const theirs: Vault = { ...EMPTY, items: there.items || [], mod: there.mod || {}, gone: there.gone || {}, google: undefined };
     const m = merge(here, theirs);
     items = [...items.filter((i) => i.cal != id), ...m.items.map((i) => ({ ...i, cal: id }))];
     mod = { ...mod, ...m.mod };

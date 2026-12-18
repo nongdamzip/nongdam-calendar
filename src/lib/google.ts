@@ -48,10 +48,10 @@ export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
 
 // ---- on the web (an iPhone home-screen app) sign-in goes to Google and comes back, no pop-up ----
 const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
-export function webSignIn(silent = false) {
+export function webSignIn(silent = false, hint = "") {
   const p = new URLSearchParams({
     client_id: CLIENT.web, redirect_uri: here(), response_type: "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
-    ...(silent ? { prompt: "none", login_hint: tok?.email || "" } : { prompt: "select_account" }),
+    ...(silent ? { prompt: "none", login_hint: hint || tok?.email || "" } : { prompt: "select_account" }),
   });
   try { sessionStorage.setItem("google-tried", "1"); } catch {}
   location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p;
@@ -77,6 +77,13 @@ export function renewWebSignIn() {
   return true;
 }
 export const account = () => tok?.email || "";
+/** on the web, connect again without asking the Google account this person connected on another device (once per opening) */
+export function webResume(email: string) {
+  if (Platform.OS != "web" || tok || !email || !googleReady()) return false;
+  try { if (sessionStorage.getItem("google-tried")) return false; } catch { return false; }
+  webSignIn(true, email);
+  return true;
+}
 
 export class GErr extends Error {
   constructor(public code: "auth" | "net" | "http", public status = 0, msg = "") {

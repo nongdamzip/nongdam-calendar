@@ -17,12 +17,13 @@ export type Saved = {
   mod: Record<string, number>; // "i:<id>" / "a:<id>" -> when it last changed here, to merge with the other copies
   gone: Record<string, number>; // the same keys -> when it was deleted
   shared: Record<string, Shared>; // shared calendars this account is in, by id
+  google: { email: string; t: number }; // the Google account connected last (on any device of the account), "" after disconnecting
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [], mod: {}, gone: {}, shared: {} };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 } };
 let ready = false;
 const subs = new Set<() => void>();
 
@@ -42,6 +43,8 @@ export function save(change: Partial<Saved> | ((s: Saved) => Partial<Saved>)) {
   timer = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {}), 150);
 }
 export const getSaved = () => state;
+/** remember which Google account is connected, so the account's other devices can connect it too */
+export const setGoogle = (email: string) => { if (email != state.google.email) save({ google: { email, t: Date.now() } }); };
 export const useSaved = () =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),

@@ -16,7 +16,7 @@ import { setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
-import { addAnns, ensureTags, getSaved, loadSaved, save, useSaved } from "./src/lib/store";
+import { addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
 import { readAnns, vcardLines } from "./src/lib/importAnns";
@@ -30,7 +30,14 @@ export default function App() {
   useEffect(() => {
     Promise.all([loadSaved(), G.loadToken()])
       .then(() => G.takeWebToken())
-      .then((got) => (!got && G.renewWebSignIn() ? new Promise(() => {}) : null)) // leaving for Google: wait here
+      .then(async (got) => {
+        if (G.account()) setGoogle(G.account());
+        if (got) return;
+        // leaving for Google (and straight back): wait here
+        if (G.renewWebSignIn()) return new Promise(() => {});
+        // signed in to the account here but not to Google: connect the account's Google again
+        if ((await SP.loadAccount()) && G.webResume(getSaved().google.email)) return new Promise(() => {});
+      })
       .finally(() => setReady(true));
   }, []);
   return (
@@ -63,7 +70,12 @@ function Home() {
   const [fresh, setFresh] = useState(false);
   const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me }))); }, []);
-  const accDone = (msg: string) => { setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false })); boot(); };
+  const accDone = (msg: string) => {
+    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false }));
+    // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
+    if (SP.accountId() && !G.signedIn() && G.webResume(getSaved().google.email)) return;
+    boot();
+  };
   const [sc, setSc] = useState({ open: false, id: "", name: "", who: "", role: "edit" as "edit" | "view", busy: false, msg: "", arm: false, join: "" });
   const scRun = async (f: () => Promise<any>, ok: string) => {
     setSc((o) => ({ ...o, busy: true, msg: "" }));
@@ -93,7 +105,7 @@ function Home() {
     const a = res.authentication;
     fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${a.accessToken}` } })
       .then((r) => r.json()).catch(() => ({}))
-      .then((u) => G.setToken(a, u?.email))
+      .then((u) => G.setToken(a, u?.email).then(() => u?.email && setGoogle(u.email)))
       .then(() => { setSigned(true); boot(); });
   }, [res]);
 
@@ -288,7 +300,7 @@ function Home() {
           <Btn label="›" onPress={() => go(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <View style={{ flex: 1 }} />
           {signed ? (
-            <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
+            <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setGoogle(""); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
           ) : (
             <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || (Platform.OS != "web" && !req)} onPress={() => (Platform.OS == "web" ? G.webSignIn() : prompt())} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
           )}
