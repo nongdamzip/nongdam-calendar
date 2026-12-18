@@ -98,7 +98,7 @@ function Home() {
     webClientId: G.CLIENT.web || undefined,
     clientId: G.clientId() || "none",
     scopes: G.SCOPES,
-    extraParams: { access_type: "offline", prompt: "consent" },
+    extraParams: { access_type: "offline", prompt: "consent", ...(getSaved().google.email ? { login_hint: getSaved().google.email } : {}) },
   });
   useEffect(() => {
     if (res?.type != "success" || !res.authentication) return;
@@ -193,7 +193,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "NONGDAM Cal"], ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "내 캘린더"], ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -371,6 +371,12 @@ function Home() {
         {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
         {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 앱에 저장해.</Note>}
         {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
+        {/* the account has a Google calendar, connected on another device: one tap connects it here too */}
+        {!!acct.me && !signed && !!saved.google.email && G.googleReady() && (Platform.OS == "web" || !!req) && (
+          <Pressable onPress={() => (Platform.OS == "web" ? G.webSignIn(false, saved.google.email) : prompt())} accessibilityRole="button">
+            <Note t={t}>{`다른 기기에서 연결한 구글 캘린더(${saved.google.email})가 있어. 이 기기에서도 한 번만 눌러서 연결해줘 →`}</Note>
+          </Pressable>
+        )}
         {Platform.OS != "web" && SP.shareReady() && !acct.me && (
           <Pressable onPress={() => setAcct({ ...acct, open: true, msg: "" })} accessibilityRole="button">
             <Note t={t}>NONGDAM Cal 아이디를 만들면 일정이 계정에 저장돼서 다른 기기에서도 쓸 수 있어. 눌러서 만들기 →</Note>

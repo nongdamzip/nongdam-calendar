@@ -51,7 +51,8 @@ const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
 export function webSignIn(silent = false, hint = "") {
   const p = new URLSearchParams({
     client_id: CLIENT.web, redirect_uri: here(), response_type: "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
-    ...(silent ? { prompt: "none", login_hint: hint || tok?.email || "" } : { prompt: "select_account" }),
+    // the account's own Google account, if known: Google goes straight to it
+    ...(silent ? { prompt: "none", login_hint: hint || tok?.email || "" } : hint ? { login_hint: hint } : { prompt: "select_account" }),
   });
   try { sessionStorage.setItem("google-tried", "1"); } catch {}
   location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p;

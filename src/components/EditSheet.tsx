@@ -21,7 +21,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const { tags, shared } = useSaved();
   const write = cals.filter((c) => !c.hol && c.write);
   // the app's own places: the person's calendar and the shared ones they may change
-  const mine = [["device", "NONGDAM Cal (내 캘린더)"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
+  const mine = [["device", "내 캘린더"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
   const local = (c: string) => mine.some(([id]) => id == c);
   const [kind, setKind] = useState<Kind>("event");
   const [name, setName] = useState("");
