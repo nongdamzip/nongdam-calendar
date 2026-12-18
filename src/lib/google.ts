@@ -12,10 +12,14 @@ export const CLIENT = {
 };
 export const clientId = () => (Platform.OS == "ios" ? CLIENT.ios : Platform.OS == "android" ? CLIENT.android : CLIENT.web);
 export const googleReady = () => !!clientId();
+// a small web app (Google Apps Script, see firebase/google-proxy.gs) that holds the web client's secret:
+// with it the web gets a refresh token too, so it stays signed in (without, Google's web sign-in lasts an hour)
+const PROXY = process.env.EXPO_PUBLIC_GOOGLE_PROXY || "";
+const kind = () => (Platform.OS == "ios" ? "ios" : Platform.OS == "android" ? "android" : "web");
 export const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar"];
 export const discovery = { tokenEndpoint: "https://oauth2.googleapis.com/token", revocationEndpoint: "https://oauth2.googleapis.com/revoke" };
 
-type Tok = { access: string; refresh: string; exp: number; email?: string };
+type Tok = { access: string; refresh: string; exp: number; email?: string; c?: string };
 const TK = "google-token";
 const kv = {
   get: async (k: string) => (Platform.OS == "web" ? globalThis.localStorage?.getItem(k) ?? null : SecureStore.getItemAsync(k)),
@@ -34,14 +38,45 @@ export async function loadToken() {
   return tok;
 }
 export async function setToken(r: AuthSession.TokenResponse, email?: string) {
-  tok = { access: r.accessToken, refresh: r.refreshToken || tok?.refresh || "", exp: Date.now() + (r.expiresIn || 3600) * 1000 - 60000, email };
+  tok = { access: r.accessToken, refresh: r.refreshToken || tok?.refresh || "", exp: Date.now() + (r.expiresIn || 3600) * 1000 - 60000, email, c: r.refreshToken ? kind() : tok?.c || kind() };
   await kv.set(TK, JSON.stringify(tok));
+}
+/** the long-lived sign-in, to keep in the account (null: none) */
+export const grant = () => (tok?.refresh ? { rt: tok.refresh, c: tok.c || kind() } : null);
+/** take on the sign-in that another device of the account made: no trip to Google */
+export function adopt(g: { email: string; rt?: string; c?: string }) {
+  if (tok?.access && Date.now() < tok.exp) return false;
+  if (!g.rt || !g.email || (g.c == "web" && !PROXY) || (tok?.refresh == g.rt)) return false;
+  tok = { access: "", refresh: g.rt, exp: 0, email: g.email, c: g.c || "web" };
+  kv.set(TK, JSON.stringify(tok));
+  return true;
+}
+let dead = () => {};
+/** called when the long-lived sign-in no longer works (taken back at Google): it is dropped everywhere */
+export const onDead = (f: () => void) => (dead = f);
+async function post(body: any) {
+  const r = await fetch(PROXY, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  return j;
+}
+async function renew(t: Tok) {
+  let j: any;
+  if (t.c == "web") j = await post({ refresh_token: t.refresh });
+  else {
+    const r = await fetch(discovery.tokenEndpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: (CLIENT as any)[t.c || kind()] || clientId(), refresh_token: t.refresh, grant_type: "refresh_token" }).toString() });
+    j = await r.json();
+  }
+  if (j?.access_token) return j;
+  const e: any = new Error(j?.error || "renew");
+  e.gone = j?.error == "invalid_grant";
+  throw e;
 }
 export async function signOut() {
   const t = tok;
   tok = null;
   await kv.del(TK);
-  if (t?.access) AuthSession.revokeAsync({ token: t.access, clientId: clientId() }, discovery).catch(() => {});
+  // taking back the refresh token ends the sign-in on every device of the account
+  if (t?.refresh || t?.access) AuthSession.revokeAsync({ token: t.refresh || t.access, clientId: clientId() }, discovery).catch(() => {});
 }
 export const signedIn = () => !!tok;
 export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
@@ -50,16 +85,35 @@ export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
 const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
 export function webSignIn(silent = false, hint = "") {
   const p = new URLSearchParams({
-    client_id: CLIENT.web, redirect_uri: here(), response_type: "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
+    client_id: CLIENT.web, redirect_uri: here(), response_type: PROXY ? "code" : "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
+    // with the proxy: a code for a refresh token, which Google gives only when it asks for consent
+    ...(PROXY ? { access_type: "offline" } : {}),
     // the account's own Google account, if known: Google goes straight to it
-    ...(silent ? { prompt: "none", login_hint: hint || tok?.email || "" } : hint ? { login_hint: hint } : { prompt: "select_account" }),
+    ...(silent ? { prompt: "none", login_hint: hint || tok?.email || "" } : PROXY ? { prompt: hint ? "consent" : "consent select_account", ...(hint ? { login_hint: hint } : {}) } : hint ? { login_hint: hint } : { prompt: "select_account" }),
   });
   try { sessionStorage.setItem("google-tried", "1"); } catch {}
   location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p;
 }
 /** after coming back from Google: keep the token from the address, then clean the address */
 export async function takeWebToken() {
-  if (Platform.OS != "web" || !location.hash.includes("state=nongdam")) return false;
+  if (Platform.OS != "web") return false;
+  const q = new URLSearchParams(location.search);
+  // the code flow (with the proxy) comes back in the query, the token flow in the hash
+  if (q.get("state") == "nongdam" && (q.get("code") || q.get("error"))) {
+    const code = q.get("code");
+    for (const k of ["code", "state", "scope", "authuser", "prompt", "hd", "error", "iss"]) q.delete(k);
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+    if (!code || !PROXY) return false;
+    let j: any;
+    try { j = await post({ code, redirect_uri: here() }); } catch { return false; }
+    if (!j?.access_token) return false;
+    let email = tok?.email;
+    try { email = (await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${j.access_token}` } })).json())?.email || email; } catch {}
+    tok = { access: j.access_token, refresh: j.refresh_token || (email == tok?.email ? tok?.refresh || "" : ""), exp: Date.now() + (+(j.expires_in || 3600) - 60) * 1000, email, c: "web" };
+    await kv.set(TK, JSON.stringify(tok));
+    return true;
+  }
+  if (!location.hash.includes("state=nongdam")) return false;
   const h = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname + location.search);
   const at = h.get("access_token");
@@ -91,18 +145,30 @@ export class GErr extends Error {
     super(msg);
   }
 }
+let renewing: Promise<any> | null = null;
 async function access() {
   if (!tok) throw new GErr("auth");
   if (Date.now() < tok.exp) return tok.access;
   if (!tok.refresh) throw new GErr("auth");
+  const t = tok;
+  // one renewal at a time: the calendars load side by side
+  renewing ??= renew(t).finally(() => (renewing = null));
   try {
-    const r = await AuthSession.refreshAsync({ clientId: clientId(), refreshToken: tok.refresh }, discovery);
-    await setToken(r, tok.email);
+    const j = await renewing;
+    if (tok != t && tok?.refresh != t.refresh) return tok!.access;
+    tok = { ...t, access: j.access_token, refresh: j.refresh_token || t.refresh, exp: Date.now() + (+(j.expires_in || 3600) - 60) * 1000 };
+    await kv.set(TK, JSON.stringify(tok));
     return tok.access;
-  } catch {
-    throw new GErr("auth");
+  } catch (e: any) {
+    if (e?.gone && tok?.refresh == t.refresh) {
+      tok = null;
+      await kv.del(TK);
+      dead();
+    }
+    throw new GErr(e?.gone ? "auth" : "net");
   }
 }
+
 async function api(path: string, init: RequestInit = {}, q: Record<string, string> = {}) {
   const at = await access();
   const qs = new URLSearchParams(q).toString();

@@ -17,7 +17,9 @@ export type Saved = {
   mod: Record<string, number>; // "i:<id>" / "a:<id>" -> when it last changed here, to merge with the other copies
   gone: Record<string, number>; // the same keys -> when it was deleted
   shared: Record<string, Shared>; // shared calendars this account is in, by id
-  google: { email: string; t: number }; // the Google account connected last (on any device of the account), "" after disconnecting
+  // the Google account connected last (on any device of the account), "" after disconnecting;
+  // rt: its long-lived sign-in (a refresh token), c: the client it was given to ("web": renewed through the proxy), so each device of the account stays connected
+  google: { email: string; t: number; rt?: string; c?: string };
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
@@ -44,7 +46,13 @@ export function save(change: Partial<Saved> | ((s: Saved) => Partial<Saved>)) {
 }
 export const getSaved = () => state;
 /** remember which Google account is connected, so the account's other devices can connect it too */
-export const setGoogle = (email: string) => { if (email != state.google.email) save({ google: { email, t: Date.now() } }); };
+export const setGoogle = (email: string, g?: { rt: string; c: string } | null) => {
+  const o = state.google;
+  if (email == o.email && (g === undefined || (g ? g.rt == o.rt : !o.rt))) return;
+  // the same account with no new sign-in keeps the one it has
+  const keep = g === undefined && email == o.email && o.rt ? { rt: o.rt, c: o.c } : g?.rt ? g : {};
+  save({ google: { email, t: Date.now(), ...keep } });
+};
 export const useSaved = () =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),

@@ -31,12 +31,14 @@ export default function App() {
     Promise.all([loadSaved(), G.loadToken()])
       .then(() => G.takeWebToken())
       .then(async (got) => {
-        if (G.account()) setGoogle(G.account());
+        if (G.account()) setGoogle(G.account(), got ? G.grant() : undefined);
         if (got) return;
+        // the account's Google sign-in, made on another device (or here before): no trip to Google
+        if (G.adopt(getSaved().google)) return;
         // leaving for Google (and straight back): wait here
         if (G.renewWebSignIn()) return new Promise(() => {});
         // signed in to the account here but not to Google: connect the account's Google again
-        if ((await SP.loadAccount()) && G.webResume(getSaved().google.email)) return new Promise(() => {});
+        if ((await SP.loadAccount()) && !G.adopt(getSaved().google) && G.webResume(getSaved().google.email)) return new Promise(() => {});
       })
       .finally(() => setReady(true));
   }, []);
@@ -73,7 +75,8 @@ function Home() {
   const accDone = (msg: string) => {
     setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false }));
     // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
-    if (SP.accountId() && !G.signedIn() && G.webResume(getSaved().google.email)) return;
+    if (SP.accountId() && !G.signedIn() && !G.adopt(getSaved().google) && G.webResume(getSaved().google.email)) return;
+    setSigned(G.signedIn());
     boot();
   };
   const [sc, setSc] = useState({ open: false, id: "", name: "", who: "", role: "edit" as "edit" | "view", busy: false, msg: "", arm: false, join: "" });
@@ -105,7 +108,7 @@ function Home() {
     const a = res.authentication;
     fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${a.accessToken}` } })
       .then((r) => r.json()).catch(() => ({}))
-      .then((u) => G.setToken(a, u?.email).then(() => u?.email && setGoogle(u.email)))
+      .then((u) => G.setToken(a, u?.email).then(() => u?.email && setGoogle(u.email, G.grant())))
       .then(() => { setSigned(true); boot(); });
   }, [res]);
 
@@ -153,6 +156,12 @@ function Home() {
     return () => s.remove();
   }, []);
   useEffect(() => { boot(); }, []);
+  // a Google sign-in that comes with the account (made on another device): use it here too
+  useEffect(() => {
+    if (G.adopt(saved.google)) { setSigned(true); boot(); }
+  }, [saved.google.rt]);
+  // a sign-in that Google no longer takes: drop it in the account, so a tap connects again
+  useEffect(() => { G.onDead(() => { save({ google: { email: getSaved().google.email, t: Date.now() } }); setSigned(false); }); }, []);
   // opened from a shared calendar's invite link (…/?join=…): join it (after logging in, if need be)
   useEffect(() => {
     if (Platform.OS != "web" || !/[?&]join=/.test(location.search)) return;
