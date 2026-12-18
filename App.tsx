@@ -193,7 +193,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "내 캘린더"], ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  const sources = useMemo(() => [...["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, "구글 · " + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -230,12 +230,13 @@ function Home() {
     if (Platform.OS != "web") return;
     const node: HTMLElement | null = (scroll.current as any)?.getScrollableNode?.();
     if (!node) return;
-    let y0 = -1, d = 0;
-    const start = (e: TouchEvent) => { y0 = node.scrollTop <= 0 && e.touches.length == 1 ? e.touches[0].clientY : -1; d = 0; };
+    let y0 = -1, x0 = 0, d = 0;
+    const start = (e: TouchEvent) => { y0 = node.scrollTop <= 0 && e.touches.length == 1 ? e.touches[0].clientY : -1; x0 = e.touches[0]?.clientX ?? 0; d = 0; };
     const move = (e: TouchEvent) => {
       if (y0 < 0) return;
       d = Math.max(0, e.touches[0].clientY - y0);
-      if (node.scrollTop > 0) { y0 = -1; d = 0; }
+      // a sideways drag turns the month; it is no pull
+      if (node.scrollTop > 0 || Math.abs(e.touches[0].clientX - x0) > d) { y0 = -1; d = 0; }
       setPull(Math.min(90, d * 0.5));
     };
     const end = () => { if (y0 >= 0 && d * 0.5 >= 60) refreshRef.current(); y0 = -1; d = 0; setPull(0); };
@@ -268,9 +269,22 @@ function Home() {
     });
   };
   const slideFn = useRef(slide); slideFn.current = slide;
+  // a finger's sideways drag: the month follows it, then turns over (or goes back if the drag was short)
+  const settle = () => Animated.parallel([Animated.spring(slideX, { toValue: 0, useNativeDriver: Platform.OS != "web" }), Animated.timing(fade, { toValue: 1, duration: 150, useNativeDriver: Platform.OS != "web" })]).start();
   const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
-    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 60) slideFn.current(g.dx < 0 ? 1 : -1); },
+    onMoveShouldSetPanResponder: (_, g) => !slideRef.current && Math.abs(g.dx) > 12 && Math.abs(g.dx) > 1.5 * Math.abs(g.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => {
+      if (slideRef.current) return;
+      slideX.setValue(g.dx * 0.85);
+      fade.setValue(1 - Math.min(0.5, Math.abs(g.dx) / 500));
+    },
+    onPanResponderRelease: (_, g) => {
+      if (slideRef.current) return;
+      if (Math.abs(g.dx) > 60 || Math.abs(g.vx) > 0.5) slideFn.current(g.dx < 0 ? 1 : -1);
+      else settle();
+    },
+    onPanResponderTerminate: () => settle(),
   })).current;
   // a Mac trackpad's two-finger sideways drag: the month follows the fingers, then turns over
   const gridRef = useRef<any>(null);
