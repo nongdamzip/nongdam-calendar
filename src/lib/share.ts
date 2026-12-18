@@ -110,7 +110,7 @@ export async function logOut() {
   await kv.set(WK, "");
   await kv.set(LK, "");
   roCals.clear();
-  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, shared: {}, widget: "", shares: {}, shareHash: {}, widgetG: [] });
+  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, shared: {}, widget: "", widgetT: 0, shares: {}, shareHash: {}, widgetG: [] });
 }
 const docUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/shares/${id}`;
 async function putDoc(id: string, json: string) {
@@ -224,14 +224,21 @@ export async function openWidget(cals: G.Cal[]) {
   const id = getSaved().widget || newCode();
   const f = await buildFeed(cals);
   await putDoc(id, JSON.stringify(f));
-  save((s) => ({ widget: id, shareHash: { ...s.shareHash, [id]: feedHash(f) } }));
+  save((s) => ({ widget: id, widgetT: id == s.widget && s.widgetT ? s.widgetT : Date.now(), shareHash: { ...s.shareHash, [id]: feedHash(f) } }));
   return id;
 }
 export async function closeWidget() {
   const id = getSaved().widget;
   if (!id) return;
   await dropDoc(id);
-  save((s) => { const shareHash = { ...s.shareHash }; delete shareHash[id]; return { widget: "", shareHash }; });
+  save((s) => { const shareHash = { ...s.shareHash }; delete shareHash[id]; return { widget: "", widgetT: Date.now(), shareHash }; });
+}
+/** take on a widget made on another device (…/?widget=<code>): this device keeps it up to date from now on, and so does the account */
+export const isWidgetCode = (v: string) => /^[a-z0-9]{16}$/.test(v);
+export async function takeWidget(code: string) {
+  if (!isWidgetCode(code)) return;
+  save({ widget: code, widgetT: Date.now() });
+  await pushNow();
 }
 
 // ---- keeping pages up to date ----
@@ -239,7 +246,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "19", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "20", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -251,7 +258,7 @@ export async function pushNow(cals?: G.Cal[]) {
 // ---- what is kept on the phone, shared between its copies ----
 // On an iPhone the home-screen app and Safari keep separate copies (a widget's link opens Safari).
 // Both use the same Firebase account, so each puts its copy in vault/<account> and takes in the other's.
-type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone"> & { google?: Saved["google"] };
+type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone"> & { google?: Saved["google"]; widget?: { code: string; t: number } };
 const vaultUrl = (uid: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/vault/${uid}`;
 function merge(a: Vault, b: Vault): Vault {
   const gone: Record<string, number> = {}, old = Date.now() - 90 * 864e5;
@@ -271,9 +278,10 @@ function merge(a: Vault, b: Vault): Vault {
   const items = pick("i:", a.items, b.items), anns = pick("a:", a.anns, b.anns);
   for (const k of Object.keys(mod)) if (gone[k] && gone[k] >= mod[k]) delete mod[k];
   const google = (a.google?.t ?? 0) >= (b.google?.t ?? 0) ? a.google : b.google;
-  return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone, ...(google ? { google } : {}) };
+  const widget = (a.widget?.t ?? 0) >= (b.widget?.t ?? 0) ? a.widget : b.widget;
+  return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone, ...(google ? { google } : {}), ...(widget?.t ? { widget } : {}) };
 }
-const vaultOf = (s: Vault): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone, google: s.google });
+const vaultOf = (s: Saved): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone, google: s.google, ...(s.widgetT ? { widget: { code: s.widget, t: s.widgetT } } : {}) });
 // Other devices (a computer's browser, the iPhone app) have their own Firebase accounts. They join with a code:
 // the data then lives in sync/<code>, and vault/<account> only says which code ({"link": code}).
 // Whoever knows the code can read and change it, so it is long and never shown in a page or a feed.
@@ -357,7 +365,11 @@ async function syncVault() {
   // only the person's own items go here; the shared calendars' are kept in theirs
   const s = getSaved(), here = { ...vaultOf(s), items: s.items.filter((i) => !i.cal) };
   const m = merge(here, there), mj = JSON.stringify(m);
-  if (mj != JSON.stringify(merge(here, here))) save((st) => ({ ...m, google: m.google || st.google, items: [...m.items, ...st.items.filter((i) => i.cal)] }));
+  if (mj != JSON.stringify(merge(here, here)))
+    save((st) => {
+      const { widget, ...rest } = m;
+      return { ...rest, google: m.google || st.google, items: [...m.items, ...st.items.filter((i) => i.cal)], ...(widget && widget.t > st.widgetT ? { widget: widget.code, widgetT: widget.t } : {}) };
+    });
   if (raw && mj == JSON.stringify(merge(there, there))) return;
   if (mj == vaultSent && raw) return;
   await writeDoc(url, auth, mj);
@@ -625,13 +637,14 @@ async function syncNow() {
   if (running) return void (again = true);
   running = true;
   try {
-    const wid = getSaved().widget;
     try {
       await syncVault();
       syncInfo.vault = "ok " + hhmm();
     } catch (e: any) {
       syncInfo.vault = "실패 " + hhmm() + " " + (e?.message || e);
     }
+    // after the vault: the widget may have come with the account
+    const wid = getSaved().widget;
     if (wid) {
       try {
         await applyChecks(wid, calsNow);
@@ -648,7 +661,7 @@ async function syncNow() {
         }
         syncInfo.err = "";
       } catch (e: any) {
-        syncInfo.err = hhmm() + " " + (e?.message || e);
+        syncInfo.err = hhmm() + " " + (/403/.test(e?.message || "") ? "위젯을 처음 만든 기기의 계정이 달라서 보내지 못했어" : e?.message || e);
         // next time
       }
     }

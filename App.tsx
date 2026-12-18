@@ -162,6 +162,15 @@ function Home() {
   }, [saved.google.rt]);
   // a sign-in that Google no longer takes: drop it in the account, so a tap connects again
   useEffect(() => { G.onDead(() => { save({ google: { email: getSaved().google.email, t: Date.now() } }); setSigned(false); }); }, []);
+  // opened from …/?widget=<code>: this device (and the account) keeps that widget up to date
+  useEffect(() => {
+    if (Platform.OS != "web") return;
+    const code = new URLSearchParams(location.search).get("widget") || "";
+    if (!code) return;
+    history.replaceState(null, "", location.pathname);
+    if (!SP.isWidgetCode(code)) return;
+    SP.takeWidget(code).then(() => setWid({ open: true, busy: false, arm: false, msg: SP.syncInfo.err ? "위젯을 이어받았는데 보내지 못했어: " + SP.syncInfo.err : "위젯을 이 기기로 이어받았어. 이제 일정이 바뀌면 위젯도 바뀌어." }));
+  }, []);
   // opened from a shared calendar's invite link (…/?join=…): join it (after logging in, if need be)
   useEffect(() => {
     if (Platform.OS != "web" || !/[?&]join=/.test(location.search)) return;

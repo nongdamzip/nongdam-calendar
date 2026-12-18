@@ -13,6 +13,7 @@ export type Saved = {
   shares: Record<string, string>; // project tag -> share page id
   shareHash: Record<string, string>; // page id -> what was last sent
   widget: string; // id of the widget's feed, "" when there is none
+  widgetT: number; // when it was set: the account keeps the newest, so each of its devices keeps the widget up to date
   widgetG: any[]; // the Google part of the widget's feed last sent, kept for when Google is not reachable
   mod: Record<string, number>; // "i:<id>" / "a:<id>" -> when it last changed here, to merge with the other copies
   gone: Record<string, number>; // the same keys -> when it was deleted
@@ -25,7 +26,7 @@ export type Saved = {
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 } };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 } };
 let ready = false;
 const subs = new Set<() => void>();
 
