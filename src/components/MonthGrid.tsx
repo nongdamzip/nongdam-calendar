@@ -63,7 +63,7 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }
             const box = { position: "absolute" as const, top: top[r], left: pct(i), width: pct(j - i + 1), paddingHorizontal: 1 };
             const lab = (
               <>
-                {e.kind == "event" && !e.all ? (wide && e.st ? <T style={{ fontSize: 10, letterSpacing: -0.5, color: e.hol ? c.c : c.tx, opacity: 0.75 }}>{e.st.replace(/^0/, "") + (e.et ? "–" + e.et.replace(/^0/, "") : "")} </T> : "· ") : null}
+                {e.kind == "event" && !e.all ? (wide && e.st ? <T style={{ fontSize: 10, letterSpacing: -0.5, color: e.hol ? c.c : c.tx, opacity: 0.75 }}>{e.st.replace(/^0/, "")} </T> : "· ") : null}
                 {e.tag && (!tag || !e.name) ? <T style={{ fontFamily: FONT.bold, fontSize: 11, color: e.hol || e.todo || e.kind == "range" ? c.c : c.tx }}>{e.tag} </T> : null}
                 {e.name}
               </>
