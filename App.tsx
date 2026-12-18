@@ -68,8 +68,8 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
-  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false });
-  useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me }))); }, []);
+  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false });
+  useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me, ready: true }))); }, []);
   const accDone = (msg: string) => {
     setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false }));
     // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
@@ -391,9 +391,9 @@ function Home() {
             <Note t={t}>{`다른 기기에서 연결한 구글 캘린더(${saved.google.email})가 있어. 이 기기에서도 한 번만 눌러서 연결해줘 →`}</Note>
           </Pressable>
         )}
-        {Platform.OS != "web" && SP.shareReady() && !acct.me && (
+        {SP.shareReady() && acct.ready && !acct.me && (
           <Pressable onPress={() => setAcct({ ...acct, open: true, msg: "" })} accessibilityRole="button">
-            <Note t={t}>NONGDAM Cal 아이디를 만들면 일정이 계정에 저장돼서 다른 기기에서도 쓸 수 있어. 눌러서 만들기 →</Note>
+            <Note t={t}>이 기기는 로그인 전이라 할일·일정이 여기에만 저장돼. NONGDAM Cal 아이디로 로그인하면 다른 기기와 맞춰져. 눌러서 로그인 →</Note>
           </Pressable>
         )}
 
