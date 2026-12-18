@@ -60,6 +60,7 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
+  const [lnk, setLnk] = useState({ open: false, busy: false, msg: "", text: "" });
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
   const [dayOpen, setDayOpen] = useState(false);
@@ -130,6 +131,16 @@ function Home() {
     return () => s.remove();
   }, []);
   useEffect(() => { boot(); }, []);
+  // opened from a "같이 쓰기" link (…/?link=<code>): join that calendar, then take the code out of the address
+  useEffect(() => {
+    if (Platform.OS != "web" || !/[?&]link=/.test(location.search)) return;
+    const code = location.search;
+    history.replaceState(null, "", location.pathname);
+    setLnk({ open: true, busy: true, msg: "연결하는 중…", text: "" });
+    SP.joinCode(code)
+      .then(() => setLnk({ open: true, busy: false, msg: "연결했어. 이제 이 기기에서 고친 것도 다른 기기에 같이 반영돼.", text: "" }))
+      .catch((e) => setLnk({ open: true, busy: false, msg: e?.message || "연결하지 못했어.", text: "" }));
+  }, []);
   // the phone's contacts: their birthdays come in at start and each time the app comes back (only once allowed)
   useEffect(() => {
     if (!CT.contactsAvailable()) return;
@@ -323,8 +334,41 @@ function Home() {
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
+            {SP.shareReady() && <Btn label="다른 기기에서도 쓰기" onPress={() => { setMenu(false); setLnk({ open: true, busy: false, msg: "", text: "" }); SP.getCode().then(() => setLnk((o) => ({ ...o })), (e) => setLnk((o) => ({ ...o, msg: "코드를 만들지 못했어: " + (e?.message || e) }))); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
             {SP.shareReady() && <Btn label="위젯 연결" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
           </ScrollView>
+        </View>
+      </Modal>
+
+      {/* the same calendar on a computer or another phone: the link (or code) of this one */}
+      <Modal visible={lnk.open} transparent animationType="slide" onRequestClose={() => setLnk({ ...lnk, open: false })}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setLnk({ ...lnk, open: false })} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>다른 기기에서도 쓰기</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"이 링크를 컴퓨터나 다른 폰에서 열면 같은 달력이 돼. 어디서 고쳐도 서로 맞춰져.\n링크를 아는 사람은 일정을 보고 고칠 수 있으니 내 기기에만 보내줘. 구글 캘린더 일정은 그 기기에서 구글 연결을 한 번 더 해줘."}</T>
+          {SP.linkInfo.code ? (
+            <>
+              <T selectable style={{ fontSize: 16, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{SP.linkInfo.code.match(/.{4}/g)!.join(" ")}</T>
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                <Btn kind="solid" label="링크 복사" onPress={async () => { await Clipboard.setStringAsync(`${SP.SITE}/?link=${SP.linkInfo.code}`); setLnk({ ...lnk, msg: "복사했어. 다른 기기에서 열어줘." }); }} />
+                {Platform.OS != "web" && <Btn label="공유" onPress={() => Share.share({ message: `${SP.SITE}/?link=${SP.linkInfo.code}` })} />}
+              </View>
+            </>
+          ) : (
+            <T style={{ fontSize: 14, color: t.sub }}>준비하는 중…</T>
+          )}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>다른 기기의 코드가 있으면 여기에 넣어줘. 이 기기 것도 그쪽에 합쳐져.</T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TextInput value={lnk.text} onChangeText={(v) => setLnk({ ...lnk, text: v, msg: "" })} placeholder="코드 또는 링크" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false}
+              style={{ flex: 1, minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.mono }} />
+            <Btn kind="solid" label={lnk.busy ? "연결 중…" : "연결"} disabled={lnk.busy || !SP.cleanCode(lnk.text)} onPress={async () => {
+              setLnk({ ...lnk, busy: true });
+              try { await SP.joinCode(lnk.text); setLnk({ open: true, busy: false, text: "", msg: "연결했어. 이제 같은 달력이야." }); }
+              catch (e: any) { setLnk({ ...lnk, busy: false, msg: e?.message || "연결하지 못했어." }); }
+            }} />
+          </View>
+          {!!lnk.msg && <T style={{ fontSize: 14, color: t.blue }}>{lnk.msg}</T>}
+          <Btn label="닫기" onPress={() => setLnk({ ...lnk, open: false })} style={{ alignSelf: "flex-end" }} />
         </View>
       </Modal>
 

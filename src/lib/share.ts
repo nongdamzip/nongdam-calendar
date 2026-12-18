@@ -172,7 +172,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "6", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "7", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -206,19 +206,75 @@ function merge(a: Vault, b: Vault): Vault {
   return { items, anns, hues: { ...b.hues, ...a.hues }, tags: { ...b.tags, ...a.tags }, mod, gone };
 }
 const vaultOf = (s: Vault): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, tags: s.tags, mod: s.mod, gone: s.gone });
+// Other devices (a computer's browser, the iPhone app) have their own Firebase accounts. They join with a code:
+// the data then lives in sync/<code>, and vault/<account> only says which code ({"link": code}).
+// Whoever knows the code can read and change it, so it is long and never shown in a page or a feed.
+const syncUrl = (key: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/sync/${key}`;
+const LK = "nd-link";
+const EMPTY: Vault = { items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {} };
+const newKey = () => {
+  const c = "abcdefghjkmnpqrstuvwxyz23456789", b = Crypto.getRandomBytes(24);
+  return [...b].map((x) => c[x % c.length]).join("");
+};
+/** "abcd efgh …" → "abcdefgh…"; null when it is not a code */
+export const cleanCode = (v: string) => {
+  const k = v.replace(/^.*[?&]link=/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return /^[a-z0-9]{24}$/.test(k) ? k : null;
+};
+export const linkInfo = { code: "" };
+const fields = (json: string) => JSON.stringify({ fields: { json: { stringValue: json } } });
+async function readDoc(url: string, auth: Record<string, string>) {
+  const r = await fetch(url, { headers: auth });
+  if (!r.ok && r.status != 404) throw new Error("sync " + r.status);
+  return r.ok ? ((await r.json())?.fields?.json?.stringValue as string) || "" : "";
+}
+async function writeDoc(url: string, auth: Record<string, string>, json: string) {
+  const p = await fetch(url, { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: fields(json) });
+  if (!p.ok) throw new Error("sync " + p.status);
+}
+/** which code this account uses; the first time, its old copy moves into a new code */
+async function myCode(w: Who, auth: Record<string, string>) {
+  const raw = await readDoc(vaultUrl(w.uid), auth);
+  const v = raw ? JSON.parse(raw) : null;
+  if (v?.link) return (linkInfo.code = v.link) as string;
+  // no code yet (or an older copy of the app wrote its data here): keep the one known on this device, or make one
+  const key = (await kv.get(LK)) || newKey();
+  const old: Vault = v && !v.link ? v : EMPTY, there = await readDoc(syncUrl(key), auth);
+  await writeDoc(syncUrl(key), auth, JSON.stringify(merge(old, there ? JSON.parse(there) : EMPTY)));
+  await writeDoc(vaultUrl(w.uid), auth, JSON.stringify({ link: key }));
+  await kv.set(LK, key);
+  return (linkInfo.code = key);
+}
+/** this calendar's code (made the first time) */
+export async function getCode() {
+  if (linkInfo.code) return linkInfo.code;
+  const w = await token();
+  return myCode(w, { Authorization: `Bearer ${w.id}` });
+}
+/** join the calendar of another device by its code; what is here is added to it */
+export async function joinCode(input: string) {
+  const key = cleanCode(input);
+  if (!key) throw new Error("코드가 맞지 않아. 24글자야.");
+  const w = await token(), auth = { Authorization: `Bearer ${w.id}` };
+  if (!(await readDoc(syncUrl(key), auth))) throw new Error("그 코드의 달력을 찾지 못했어.");
+  await writeDoc(vaultUrl(w.uid), auth, JSON.stringify({ link: key }));
+  await kv.set(LK, key);
+  linkInfo.code = key;
+  vaultSent = "";
+  await syncNow();
+}
 let vaultSent = "";
 async function syncVault() {
-  const w = await token(), url = vaultUrl(w.uid), auth = { Authorization: `Bearer ${w.id}` };
-  const r = await fetch(url, { headers: auth });
-  if (!r.ok && r.status != 404) throw new Error("vault " + r.status);
-  const raw = r.ok ? (await r.json())?.fields?.json?.stringValue : "";
-  const there: Vault = raw ? JSON.parse(raw) : { items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {} };
+  const w = await token(), auth = { Authorization: `Bearer ${w.id}` };
+  const url = syncUrl(await myCode(w, auth));
+  const raw = await readDoc(url, auth);
+  const there: Vault = raw ? JSON.parse(raw) : EMPTY;
   const here = vaultOf(getSaved()), m = merge(here, there), mj = JSON.stringify(m);
   if (mj != JSON.stringify(merge(here, here))) save(m);
   if (raw && mj == JSON.stringify(merge(there, there))) return;
   if (mj == vaultSent && raw) return;
-  const p = await fetch(url, { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ fields: { json: { stringValue: mj } } }) });
-  if (p.ok) vaultSent = mj;
+  await writeDoc(url, auth, mj);
+  vaultSent = mj;
 }
 /** bring every page up to date a moment from now; changes that come close together go out once */
 export function syncSoon(cals?: G.Cal[], wait = 1500) {

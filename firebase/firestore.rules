@@ -35,5 +35,14 @@ service cloud.firestore {
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000;
     }
+    // The same calendar on several devices (phone, computer, the iPhone app): whoever has the 24-letter code.
+    match /sync/{code} {
+      allow get: if request.auth != null && code.matches('^[a-z0-9]{24}$');
+      allow list, delete: if false;
+      allow create, update: if request.auth != null && code.matches('^[a-z0-9]{24}$')
+        && request.resource.data.keys().hasOnly(['json'])
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+    }
   }
 }
