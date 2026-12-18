@@ -128,8 +128,8 @@ const asFeed = (e: Entry): FeedItem => {
   };
 };
 export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
-  // from the 1st of this month (the widget's month view) to two months on
-  const from = today().slice(0, 8) + "01", to = plus(today(), 62), sv = getSaved();
+  // last month, this month and the next two: the months the widget's < > can show
+  const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1), sv = getSaved();
   let g: FeedItem[] = sv.widgetG.filter((x: FeedItem) => (x.f || x.s) >= from);
   if (G.signedIn() && cals.length) {
     try {
