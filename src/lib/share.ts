@@ -128,7 +128,8 @@ const asFeed = (e: Entry): FeedItem => {
   };
 };
 export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
-  const from = today(), to = plus(from, 62), sv = getSaved();
+  // from the 1st of this month (the widget's month view) to two months on
+  const from = today().slice(0, 8) + "01", to = plus(today(), 62), sv = getSaved();
   let g: FeedItem[] = sv.widgetG.filter((x: FeedItem) => (x.f || x.s) >= from);
   if (G.signedIn() && cals.length) {
     try {
@@ -138,7 +139,7 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
     } catch {}
   }
   const items = itemsIn(sv.items, from, to)
-    .filter((e) => !(e.todo && e.done && e.s && e.s < from))
+    .filter((e) => !(e.todo && e.done && e.s && e.s < today()))
     .concat(annsIn(sv.anns, from, to))
     .map(asFeed)
     .concat(g)
