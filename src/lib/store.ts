@@ -68,6 +68,17 @@ export const patchItem = (id: string, p: Partial<Item>) => save((s) => ({ items:
 export const dropItem = (id: string) => save((s) => ({ items: s.items.filter((x) => x.id != id), ...bury(s, "i:" + id) }));
 export const upsertAnn = (a: Ann) => save((s) => ({ anns: s.anns.some((x) => x.id == a.id) ? s.anns.map((x) => (x.id == a.id ? a : x)) : [...s.anns, a], mod: touch(s, ["a:" + a.id]) }));
 export const addAnns = (as: Ann[]) => save((s) => ({ anns: [...s.anns, ...as], mod: touch(s, as.map((a) => "a:" + a.id)) }));
+/** the phone contacts' birthdays (ids "ct_…") become exactly these; a colour picked in the app stays */
+export const setContactAnns = (next: Ann[]) =>
+  save((s) => {
+    const was = new Map(s.anns.filter((a) => a.id.startsWith("ct_")).map((a) => [a.id, a]));
+    const out = next.map((a) => (was.get(a.id)?.color ? { ...a, color: was.get(a.id)!.color } : a));
+    const changed = out.filter((a) => JSON.stringify(a) != JSON.stringify(was.get(a.id))).map((a) => "a:" + a.id);
+    const keep = new Set(out.map((a) => a.id));
+    let mod = touch(s, changed), gone = s.gone;
+    for (const id of was.keys()) if (!keep.has(id)) { const b = bury({ ...s, mod, gone }, "a:" + id); mod = b.mod; gone = b.gone; }
+    return { anns: [...s.anns.filter((a) => !a.id.startsWith("ct_")), ...out], mod, gone };
+  });
 export const dropAnn = (id: string) => save((s) => ({ anns: s.anns.filter((x) => x.id != id), ...bury(s, "a:" + id) }));
 export const setHue = (id: string, hex: string, g: string) =>
   save((s) => {

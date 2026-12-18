@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "NONGDAM Calendar",
+    "name": "NONGDAM Cal",
     "slug": "nongdam-calendar",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nongdam.calendar"
+      "bundleIdentifier": "com.nongdam.calendar",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -33,7 +36,13 @@
       "expo-web-browser",
       "expo-secure-store",
       "expo-font",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "연락처에 저장된 생일과 기념일을 달력에 보여주려고 읽어요."
+        }
+      ]
     ],
     "scheme": "nongdam",
     "splash": {
