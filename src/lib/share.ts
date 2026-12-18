@@ -104,7 +104,7 @@ export async function logIn(id: string, pw: string) {
 }
 /** leave the account on this device: its calendar is taken off this device (it stays in the account) */
 export async function logOut() {
-  await syncFresh().catch(() => {}); // what was changed last goes to the account first
+  await syncFresh(); // what was changed last goes to the account first
   clearTimeout(timer);
   who = null; vaultSent = ""; linkInfo.code = "";
   await kv.set(WK, "");

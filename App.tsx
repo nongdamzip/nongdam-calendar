@@ -359,7 +359,7 @@ function Home() {
               <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"일정·할일·구간·기념일이 이 계정에 저장돼. 다른 기기에서 같은 아이디로 로그인하면 같은 달력이야.\n구글 캘린더는 따로 연결하면 같이 보여."}</T>
               <Btn kind="danger" label={acct.arm ? "정말 로그아웃할까? (이 기기에서만 지워져)" : "로그아웃"} disabled={acct.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
-                await SP.logOut(); accDone("로그아웃했어.");
+                try { await SP.logOut(); accDone("로그아웃했어."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "인터넷 연결을 확인하고 다시 해줘. (" + (e?.message || e) + ")" })); }
               }} />
             </>
           ) : (
