@@ -55,9 +55,6 @@
     "splash": {
       "backgroundColor": "#FBFAF5"
     },
-    "experiments": {
-      "baseUrl": "/nongdam-calendar"
-    },
     "extra": {
       "eas": {
         "projectId": "45fbcea6-ced8-4d40-a0e5-23a6a84f8eb5"

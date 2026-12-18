@@ -12,7 +12,7 @@ import { own, toggle } from "./actions";
 const FB = { key: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "", project: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "" };
 export const shareReady = () => !!(FB.key && FB.project);
 // the site the web version and the share pages live on (GitHub Pages)
-export const SITE = (process.env.EXPO_PUBLIC_SITE_URL || "https://nongdamzip.github.io/nongdam-calendar").replace(/\/$/, "");
+export const SITE = (process.env.EXPO_PUBLIC_SITE_URL || "https://cal.nongdam.work").replace(/\/$/, "");
 export const pageUrl = (id: string) => `${SITE}/p/?id=${id}`;
 
 // ---- an anonymous Firebase account that owns this phone's pages ----
