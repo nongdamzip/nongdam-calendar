@@ -239,7 +239,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "15", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "16", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -453,7 +453,14 @@ async function syncShared(w: Who, auth: Record<string, string>) {
   }
   const now = getSaved();
   if (JSON.stringify(items) != JSON.stringify(now.items) || JSON.stringify(meta) != JSON.stringify(now.shared) || JSON.stringify(mod) != JSON.stringify(now.mod) || JSON.stringify(gone) != JSON.stringify(now.gone))
-    save((st) => ({ items: [...items.filter((i) => i.cal), ...st.items.filter((i) => !i.cal)], shared: meta, mod: { ...st.mod, ...mod }, gone: { ...st.gone, ...gone } }));
+    save((st) => {
+      // what was added, changed or deleted here while this ran (the requests take a moment) stays as it is now
+      const out = new Map(items.filter((i) => i.cal).map((i) => [i.id, i]));
+      for (const i of st.items) if (i.cal && (st.mod["i:" + i.id] ?? 0) > (s.mod["i:" + i.id] ?? 0)) out.set(i.id, i);
+      for (const [k, t] of Object.entries(st.gone)) if (k.startsWith("i:") && t > (s.gone[k] ?? 0)) out.delete(k.slice(2));
+      const mx = (a: Record<string, number>, b: Record<string, number>) => { const r = { ...a }; for (const [k, t] of Object.entries(b)) if (t > (r[k] ?? 0)) r[k] = t; return r; };
+      return { items: [...out.values(), ...st.items.filter((i) => !i.cal)], shared: meta, mod: mx(st.mod, mod), gone: mx(st.gone, gone) };
+    });
 }
 
 /** a new shared calendar, owned by this account */

@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { plus, span } from "../lib/date";
 import { Entry, ORD, late } from "../lib/model";
 import { FONT, useTheme } from "../lib/theme";
@@ -11,7 +11,8 @@ const MAX = 5, HEAD = 26, ONE = 17, RANGE = 17;
 /** the month: weeks of seven days with each entry drawn across the days it covers */
 export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void }) {
   // times only on a computer's wide window; a phone's cells are too narrow
-  const wide = useWindowDimensions().width >= 900;
+  const width = useWindowDimensions().width;
+  const wide = Platform.OS == "web" && width >= 600 && typeof matchMedia == "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
   const t = useTheme();
   const ink = useInk();
   const W = useMemo(() => {
