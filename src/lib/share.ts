@@ -45,6 +45,70 @@ async function token() {
   await kv.set(WK, JSON.stringify(who));
   return who;
 }
+// ---- the app's own account: an id and a password (Firebase email/password under the hood) ----
+// The id becomes "<id>@nongdamcal.app"; nothing is sent there, it only names the account.
+const DOMAIN = "@nongdamcal.app";
+export const idOk = (v: string) => /^[a-z0-9._]{4,20}$/.test(v);
+const emailOf = (id: string) => id.trim().toLowerCase() + DOMAIN;
+/** the account's id, or "" while this device has no account */
+export function accountId() {
+  try {
+    const p = JSON.parse(atob(who!.id.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof p.email == "string" && p.email.endsWith(DOMAIN) ? p.email.slice(0, -DOMAIN.length) : "";
+  } catch {
+    return "";
+  }
+}
+/** reads the saved sign-in, so accountId() can answer */
+export async function loadAccount() {
+  if (!shareReady()) return "";
+  try { await token(); } catch {}
+  return accountId();
+}
+const AUTH_ERR: Record<string, string> = {
+  EMAIL_EXISTS: "이미 있는 아이디야. 다른 걸 써줘.",
+  EMAIL_NOT_FOUND: "아이디나 비밀번호가 맞지 않아.",
+  INVALID_PASSWORD: "아이디나 비밀번호가 맞지 않아.",
+  INVALID_LOGIN_CREDENTIALS: "아이디나 비밀번호가 맞지 않아.",
+  OPERATION_NOT_ALLOWED: "아직 아이디 로그인이 켜져 있지 않아 (Firebase 설정).",
+  PASSWORD_LOGIN_DISABLED: "아직 아이디 로그인이 켜져 있지 않아 (Firebase 설정).",
+  TOO_MANY_ATTEMPTS_TRY_LATER: "너무 많이 시도했어. 잠시 뒤에 해줘.",
+  USER_DISABLED: "쓸 수 없게 된 아이디야.",
+};
+const authErr = (e: any) => {
+  const m = String(e?.message || e);
+  const k = Object.keys(AUTH_ERR).find((x) => m.startsWith(x));
+  return new Error(k ? AUTH_ERR[k] : m.startsWith("WEAK_PASSWORD") ? "비밀번호는 6글자 이상으로 해줘." : m);
+};
+const keep = async (r: any) => {
+  who = { uid: r.localId, id: r.idToken, refresh: r.refreshToken, exp: Date.now() + (+r.expiresIn - 120) * 1000 };
+  await kv.set(WK, JSON.stringify(who));
+};
+/** make an account from this device: what is here (and its widget) stays as it is, now under the id */
+export async function signUp(id: string, pw: string) {
+  if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_ 로 4~20글자.");
+  const w = await token();
+  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FB.key}`, { idToken: w.id, email: emailOf(id), password: pw, returnSecureToken: true })); }
+  catch (e) { throw authErr(e); }
+  vaultSent = "";
+  await syncNow();
+}
+/** sign in to an account made elsewhere: what is on this device is added to it */
+export async function logIn(id: string, pw: string) {
+  let r;
+  try { r = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true }); }
+  catch (e) { throw authErr(e); }
+  await keep(r);
+  vaultSent = ""; linkInfo.code = "";
+  await syncNow();
+}
+/** leave the account on this device: its calendar is taken off this device (it stays in the account) */
+export async function logOut() {
+  who = null; vaultSent = ""; linkInfo.code = "";
+  await kv.set(WK, "");
+  await kv.set(LK, "");
+  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, widget: "", shares: {}, shareHash: {}, widgetG: [] });
+}
 const docUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/shares/${id}`;
 async function putDoc(id: string, json: string) {
   const w = await token();
@@ -172,7 +236,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = f
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
 /** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "7", sent: "", vault: "", err: "" };
+export const syncInfo = { build: "8", sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -228,8 +292,13 @@ async function readDoc(url: string, auth: Record<string, string>) {
   if (!r.ok && r.status != 404) throw new Error("sync " + r.status);
   return r.ok ? ((await r.json())?.fields?.json?.stringValue as string) || "" : "";
 }
+const calUrl = (uid: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/cals/${uid}`;
 async function writeDoc(url: string, auth: Record<string, string>, json: string) {
-  const p = await fetch(url, { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: fields(json) });
+  // an account's calendar also says who may use it
+  const body = url.includes("/cals/")
+    ? JSON.stringify({ fields: { json: { stringValue: json }, members: { arrayValue: { values: [{ stringValue: url.split("/").pop() }] } } } })
+    : fields(json);
+  const p = await fetch(url, { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body });
   if (!p.ok) throw new Error("sync " + p.status);
 }
 /** which code this account uses; the first time, its old copy moves into a new code */
@@ -266,7 +335,8 @@ export async function joinCode(input: string) {
 let vaultSent = "";
 async function syncVault() {
   const w = await token(), auth = { Authorization: `Bearer ${w.id}` };
-  const url = syncUrl(await myCode(w, auth));
+  // with an account, the calendar is cals/<account> (members: who may use it; only it for now)
+  const url = accountId() ? calUrl(w.uid) : syncUrl(await myCode(w, auth));
   const raw = await readDoc(url, auth);
   const there: Vault = raw ? JSON.parse(raw) : EMPTY;
   const here = vaultOf(getSaved()), m = merge(here, there), mj = JSON.stringify(m);

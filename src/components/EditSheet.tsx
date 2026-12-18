@@ -18,7 +18,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
-  const { tags, calLast } = useSaved();
+  const { tags } = useSaved();
   const write = cals.filter((c) => !c.hol && c.write);
   const [kind, setKind] = useState<Kind>("event");
   const [name, setName] = useState("");
@@ -49,7 +49,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     const my = ++turn.current;
     setBad(""); setErr(""); setArm(false); setBusy(false); setSeries(null); setAsk(null);
     const e = x;
-    const dc = write.some((c) => c.id == calLast) ? calLast : write[0]?.id || "device";
+    // a new entry is kept in the app; a Google calendar only when picked for it
+    const dc = "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
     setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : false);
     setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
@@ -255,12 +256,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
                 {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
               </View>
-              {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>구간은 이 폰에만 저장돼. 구글 캘린더에는 올리지 않아.</T>}
+              {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>구간은 앱에만 저장돼. 구글 캘린더에는 올리지 않아.</T>}
               {!isTodo && !isAnn && kind != "range" && (
                 <>
                   <Label>저장할 캘린더</Label>
                   <View style={{ gap: 6 }}>
-                    {[...write.map((c) => [c.id, c.full]), ["device", "내 폰 (구글에 올리지 않음)"]].map(([id, n]) => (
+                    {[["device", "NONGDAM Cal (앱에 저장)"], ...write.map((c) => [c.id, "구글 · " + c.full])].map(([id, n]) => (
                       <Pressable key={id} onPress={() => setCal(id)} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
                         style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
                         <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
@@ -270,7 +271,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                   </View>
                 </>
               )}
-              {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 폰에 저장되고 구글 캘린더에서는 지워져.</T>}
+              {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 앱에 저장되고 구글 캘린더에서는 지워져.</T>}
             </>
           )}
           {x?.link?.startsWith("https://") && <Btn label="구글 캘린더에서 열기" onPress={() => Linking.openURL(x.link!)} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue }} />}

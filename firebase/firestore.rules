@@ -44,5 +44,22 @@ service cloud.firestore {
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000;
     }
+    // A calendar of an account (cals/<account id>): its members use it. Sharing with others comes later.
+    match /cals/{cal} {
+      allow get: if request.auth != null
+        && (cal == request.auth.uid || request.auth.uid in resource.data.members);
+      allow list, delete: if false;
+      allow create: if request.auth != null && cal == request.auth.uid
+        && request.auth.token.email != null
+        && request.resource.data.keys().hasOnly(['json', 'members'])
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+      allow update: if request.auth != null && request.auth.uid in resource.data.members
+        && request.resource.data.keys().hasOnly(['json', 'members'])
+        && request.resource.data.members == resource.data.members
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+    }
   }
 }

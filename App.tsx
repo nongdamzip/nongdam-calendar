@@ -60,6 +60,9 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
+  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false });
+  useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me }))); }, []);
+  const accDone = (msg: string) => { setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false })); boot(); };
   const [lnk, setLnk] = useState({ open: false, busy: false, msg: "", text: "" });
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
@@ -158,7 +161,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "내 폰"], ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals]);
+  const sources = useMemo(() => [...cals.filter((c) => !c.hol).map((c) => [c.id, c.name]), ["device", "NONGDAM Cal"], ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -284,8 +287,13 @@ function Home() {
           </Bar>
         )}
         {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
-        {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 이 폰에 저장해.</Note>}
+        {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 앱에 저장해.</Note>}
         {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
+        {Platform.OS != "web" && SP.shareReady() && !acct.me && (
+          <Pressable onPress={() => setAcct({ ...acct, open: true, msg: "" })} accessibilityRole="button">
+            <Note t={t}>NONGDAM Cal 아이디를 만들면 일정이 계정에 저장돼서 다른 기기에서도 쓸 수 있어. 눌러서 만들기 →</Note>
+          </Pressable>
+        )}
 
         <View style={{ flexDirection: "row", marginHorizontal: 12, marginBottom: 6 }}>
           {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d, i) => (
@@ -318,6 +326,7 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.35)" }} onPress={() => setMenu(false)} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 16, bottom: 88 + ins.bottom, minWidth: 220, maxWidth: width - 32, maxHeight: "70%", backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink }}>
           <ScrollView>
+            {SP.shareReady() && <Btn label={acct.me ? `계정 · ${acct.me}` : "로그인 / 아이디 만들기"} onPress={() => { setMenu(false); setAcct({ ...acct, open: true, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginTop: 6 }} textStyle={{ fontSize: 14, fontFamily: FONT.semi }} />}
             <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
             {sources.map(([id, n]) => {
               const on = !picked || picked.has(id);
@@ -334,9 +343,46 @@ function Home() {
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
-            {SP.shareReady() && <Btn label="다른 기기에서도 쓰기" onPress={() => { setMenu(false); setLnk({ open: true, busy: false, msg: "", text: "" }); SP.getCode().then(() => setLnk((o) => ({ ...o })), (e) => setLnk((o) => ({ ...o, msg: "코드를 만들지 못했어: " + (e?.message || e) }))); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
             {SP.shareReady() && <Btn label="위젯 연결" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
           </ScrollView>
+        </View>
+      </Modal>
+
+      {/* the app's own account: an id and a password; Google is only an extra */}
+      <Modal visible={acct.open} transparent animationType="slide" onRequestClose={() => setAcct({ ...acct, open: false })}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setAcct({ ...acct, open: false })} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "NONGDAM Cal 계정"}</T>
+          {acct.me ? (
+            <>
+              <T style={{ fontSize: 15 }}>아이디 <T style={{ fontFamily: FONT.mono }}>{acct.me}</T></T>
+              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"일정·할일·구간·기념일이 이 계정에 저장돼. 다른 기기에서 같은 아이디로 로그인하면 같은 달력이야.\n구글 캘린더는 따로 연결하면 같이 보여."}</T>
+              <Btn kind="danger" label={acct.arm ? "정말 로그아웃할까? (이 기기에서만 지워져)" : "로그아웃"} disabled={acct.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                if (!acct.arm) return setAcct({ ...acct, arm: true });
+                await SP.logOut(); accDone("로그아웃했어.");
+              }} />
+            </>
+          ) : (
+            <>
+              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"처음이면 아이디 만들기: 지금 이 기기에 있는 일정이 그대로 계정으로 옮겨가. (위젯을 쓰는 폰에서 먼저 만들어줘.)\n이미 있으면 로그인: 이 기기에 있는 건 계정에 더해져.\n비밀번호는 찾을 수 없으니 잘 기억해줘."}</T>
+              <TextInput value={acct.id} onChangeText={(v) => setAcct({ ...acct, id: v.toLowerCase(), msg: "" })} placeholder="아이디 (영어 소문자·숫자 4~20글자)" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username"
+                style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+              <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호 (6글자 이상)" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
+                style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                <Btn kind="solid" label={acct.busy ? "잠시만…" : "로그인"} disabled={acct.busy || !acct.id || acct.pw.length < 6} onPress={async () => {
+                  setAcct({ ...acct, busy: true, msg: "" });
+                  try { await SP.logIn(acct.id, acct.pw); accDone("로그인했어."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "로그인하지 못했어." })); }
+                }} />
+                <Btn kind="line" label="아이디 만들기" disabled={acct.busy || !SP.idOk(acct.id) || acct.pw.length < 6} onPress={async () => {
+                  setAcct({ ...acct, busy: true, msg: "" });
+                  try { await SP.signUp(acct.id, acct.pw); accDone("만들었어! 이제 이 아이디로 다른 기기에서 로그인하면 돼."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "만들지 못했어." })); }
+                }} />
+              </View>
+            </>
+          )}
+          {!!acct.msg && <T style={{ fontSize: 14, color: t.blue }}>{acct.msg}</T>}
+          <Btn label="닫기" onPress={() => setAcct({ ...acct, open: false })} style={{ alignSelf: "flex-end" }} />
         </View>
       </Modal>
 
