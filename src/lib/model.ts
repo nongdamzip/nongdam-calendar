@@ -1,4 +1,4 @@
-import { plus, span } from "./date";
+import { plus, span, today } from "./date";
 import { lunarKey, solarKey } from "./lunar";
 import { dates, parseR } from "./rrule";
 
@@ -34,6 +34,7 @@ export type Entry = {
   orig: string; // its own day in the series
   recur: string[];
   made?: number;
+  late?: string; // a to-do not done on its day, shown today: the day it was for
   nth?: number;
   ann?: Ann;
   bday?: boolean; // from Google's birthdays calendar
@@ -103,6 +104,9 @@ export function itemsIn(items: Item[], a: string, z: string): Entry[] {
       made: it.made,
     });
     if (!it.s) return [mk("", false)];
+    // a to-do not done on its day moves on with the days until it is done
+    const now = today();
+    if (it.kind == "todo" && !it.rep && !it.done && it.s < now) return now <= z && now >= a ? [{ ...mk(now, false), late: it.s }] : [];
     if (!it.rep) return it.s <= z && plus(it.s, len) >= a ? [mk(it.s, false)] : [];
     return dates(parseR(["RRULE:" + it.rep], it.s), it.s, z)
       .filter((d) => plus(d, len) >= a && !it.skip.includes(d))

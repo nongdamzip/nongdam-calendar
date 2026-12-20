@@ -127,7 +127,8 @@ export async function toggle(x: Entry) {
   if (x.src == "device") {
     const it = itemOf(x)!;
     if (x.rec) patchItem(it.id, { doneOn: x.done ? it.doneOn.filter((d) => d != x.s) : [...it.doneOn, x.s] });
-    else patchItem(it.id, { done: !x.done });
+    // a late to-do is done on the day it is ticked
+    else patchItem(it.id, { done: !x.done, ...(x.late && !x.done ? { s: x.s, f: x.s } : {}) });
     return;
   }
   await G.patchEvent(x.cal, x.id, { summary: join({ ...x, done: !x.done }) });
