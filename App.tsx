@@ -9,7 +9,7 @@ import { ActivityIndicator, Animated, AppState, Easing, RefreshControl, Linking,
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { Drag, EntryRow } from "./src/components/EntryRow";
-import { useBack } from "./src/components/ink";
+import { useBack, useInk } from "./src/components/ink";
 import { Hit, MonthGrid } from "./src/components/MonthGrid";
 import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
 import { copyEntry, movable, moveEntry, setCals as setActionCals, toggle } from "./src/lib/actions";
@@ -61,6 +61,7 @@ function Home() {
   const ins = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const back = useBack();
+  const ink = useInk();
   const saved = useSaved();
   const [now, setNow] = useState(today());
   const [sel, setSel] = useState(now);
@@ -1001,11 +1002,18 @@ function Home() {
           </Pressable>
         </Pressable>
       </Modal>
-      {drag && (
-        <View pointerEvents="none" style={{ position: "absolute", left: drag.x - 20, top: drag.y - 34, maxWidth: 220, backgroundColor: t.ink, paddingHorizontal: 10, paddingVertical: 6 }}>
-          <T numberOfLines={1} style={{ color: t.bg, fontSize: 14 }}>{(drag.to ? `${+drag.to.slice(5, 7)}/${+drag.to.slice(8)} · ` : "") + drag.e.name}</T>
-        </View>
-      )}
+      {drag && (() => {
+        // the entry as it looks in the list, in its own colours
+        const c = ink(drag.e), e = drag.e, plain = e.todo || e.kind == "range" || !!e.ann || e.hol;
+        return (
+          <View pointerEvents="none" style={{ position: "absolute", left: drag.x - 20, top: drag.y - 44, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View style={{ flexShrink: 1, backgroundColor: plain ? t.bg : c.b, borderWidth: plain ? 1.5 : 0, borderColor: e.todo ? t.ink : c.c, paddingHorizontal: 8, paddingVertical: 4, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }}>
+              <T numberOfLines={1} style={{ fontSize: 15, color: e.todo ? t.ink : plain ? c.c : c.tx }}>{(e.tag ? `[${e.tag}] ` : "") + (!plain && !e.all ? "· " : "") + e.name}</T>
+            </View>
+            {drag.to && <T style={{ fontSize: 12, fontFamily: FONT.mono, color: t.bg, backgroundColor: t.ink, paddingHorizontal: 5, paddingVertical: 2 }}>{`→ ${+drag.to.slice(5, 7)}/${+drag.to.slice(8)}`}</T>}
+          </View>
+        );
+      })()}
 
       {/* the day sheet */}
       <Modal visible={dayOpen} transparent animationType="slide" onRequestClose={() => setDayOpen(false)}>
