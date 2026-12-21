@@ -1285,11 +1285,11 @@ function Tick({ color, bg, on }: { color: string; bg: string; on: boolean }) {
 }
 
 function TagIcon({ color }: { color: string }) {
+  // a folder: a tab on top of a box
   return (
-    <View style={{ width: 20, height: 20, alignItems: "center", justifyContent: "center" }}>
-      <View style={{ width: 13, height: 13, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: 1, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" }}>
-        <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: color, marginLeft: -4, marginTop: -4 }} />
-      </View>
+    <View style={{ width: 20, height: 20 }}>
+      <View style={{ position: "absolute", left: 1, top: 3, width: 8, height: 4.5, borderWidth: 1.6, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: 1.5, borderTopRightRadius: 1.5 }} />
+      <View style={{ position: "absolute", left: 1, top: 6, width: 18, height: 12, borderWidth: 1.6, borderColor: color, borderRadius: 1.5 }} />
     </View>
   );
 }
