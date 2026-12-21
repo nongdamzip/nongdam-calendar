@@ -484,15 +484,13 @@ function Home() {
               if (!c) return (
                 <>
                   <T style={{ fontSize: 22, letterSpacing: -0.8 }}>공유 캘린더</T>
-                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>함께 쓰는 캘린더를 만들고 아이디나 링크로 초대해. 공유 일정은 내 달력에 같이 보여.</T>
-                  <TextInput value={sc.name} onChangeText={(v) => setSc({ ...sc, name: v, msg: "" })} placeholder="캘린더 이름 (예: 가족, 팀)" placeholderTextColor={t.sub} maxLength={40} style={field} />
+                  <TextInput value={sc.name} onChangeText={(v) => setSc({ ...sc, name: v, msg: "" })} placeholder="새 캘린더 이름" placeholderTextColor={t.sub} maxLength={40} style={field} />
                   <Btn kind="solid" label={sc.busy ? "잠시만…" : "만들기"} disabled={sc.busy || !sc.name.trim()} style={{ alignSelf: "flex-start" }} onPress={async () => {
                     const id = await scRun(() => SP.makeShared(sc.name), "만들었어! 이제 사람을 초대해봐.");
                     if (id) setSc((o) => ({ ...o, id, name: "" }));
                   }} />
-                  <T style={{ fontSize: 13, color: t.sub, marginTop: 10 }}>초대 링크를 받았으면 여기에 붙여넣어줘.</T>
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    <TextInput value={sc.join} onChangeText={(v) => setSc({ ...sc, join: v, msg: "" })} placeholder="초대 링크" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} style={[field, { flex: 1 }]} />
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+                    <TextInput value={sc.join} onChangeText={(v) => setSc({ ...sc, join: v, msg: "" })} placeholder="받은 초대 링크" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} style={[field, { flex: 1 }]} />
                     <Btn kind="line" label="참여" disabled={sc.busy || !SP.isJoin(sc.join)} onPress={() => scRun(() => SP.joinLink(sc.join), "들어왔어! 공유 일정이 내 달력에 같이 보여.")} />
                   </View>
                 </>
