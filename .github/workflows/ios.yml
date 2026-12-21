@@ -56,7 +56,8 @@ jobs:
             -re {\(Y/n\)} { send "y\r"; exp_continue }
             -re {\(y/N\)} { send "\r"; exp_continue }
             -re {arrow-keys|Use arrow} { send "\r"; exp_continue }
-            -re {Apple ID:|Password|Team ID|Provider} { puts "\n>> asked for something only you can answer"; exit 2 }
+            -re {Apple Team ID:} { if {$env(EXPO_APPLE_TEAM_ID) eq ""} { puts "\n>> APPLE_TEAM_ID secret is empty"; exit 2 }; send "$env(EXPO_APPLE_TEAM_ID)\r"; exp_continue }
+            -re {Apple ID:|Password|Provider} { puts "\n>> asked for something only you can answer"; exit 2 }
             timeout { exit 3 }
             eof
           }
