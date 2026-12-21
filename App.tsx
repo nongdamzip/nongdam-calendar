@@ -8,11 +8,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Animated, AppState, Easing, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
-import { EntryRow } from "./src/components/EntryRow";
+import { Drag, EntryRow } from "./src/components/EntryRow";
 import { useBack } from "./src/components/ink";
-import { MonthGrid } from "./src/components/MonthGrid";
+import { Hit, MonthGrid } from "./src/components/MonthGrid";
 import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
-import { setCals as setActionCals, toggle } from "./src/lib/actions";
+import { copyEntry, movable, moveEntry, setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
@@ -69,6 +69,12 @@ function Home() {
   const [cals, setCals] = useState<G.Cal[]>([]);
   const [cache, setCache] = useState<Record<string, Entry[]>>({});
   const [msg, setMsg] = useState("");
+  // copy, cut and paste; and an entry of the day's list dragged onto a day of the month
+  const [clip, setClip] = useState<{ e: Entry; cut: boolean } | null>(null);
+  const [hold, setHold] = useState<{ e?: Entry; day?: string } | null>(null);
+  const [drag, setDrag] = useState<{ e: Entry; x: number; y: number; to: string | null } | null>(null);
+  const hitRef = useRef<Hit | null>(null), dragRef = useRef(drag);
+  dragRef.current = drag;
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
   const [pull, setPull] = useState(0);
@@ -392,6 +398,31 @@ function Home() {
     if (e.locked) return setEdit({ open: true, entry: e });
     try { await toggle(e); if (e.src == "google") load(cur); SP.syncSoon(cals); } catch (err) { setMsg("체크를 저장하지 못했어요. " + G.why(err)); }
   };
+  const put = async (e: Entry, to: string, cut: boolean) => {
+    try {
+      if (cut) { if (!movable(e)) throw new Error("이 일정은 옮길 수 없어요."); await moveEntry(e, to); }
+      else await copyEntry(e, to);
+      after(to, "");
+    } catch (err) { setMsg((cut ? "일정을 옮기지 못했어요. " : "일정을 붙여넣지 못했어요. ") + G.why(err)); }
+  };
+  const paste = (day: string) => {
+    if (!clip) return;
+    const { e, cut } = clip;
+    setHold(null);
+    if (cut) setClip(null);
+    put(e, day, cut);
+  };
+  const dragger: Drag = {
+    begin: (e, x, y) => { hitRef.current?.measure(); setDrag({ e, x, y, to: null }); },
+    move: (x, y) => setDrag((d) => d && { ...d, x, y, to: hitRef.current?.at(x, y) ?? null }),
+    end: (x, y) => {
+      const to = hitRef.current?.at(x, y) ?? null, d = dragRef.current;
+      setDrag(null);
+      if (d && to && to != d.e.s) put(d.e, to, true);
+    },
+    cancel: () => setDrag(null),
+  };
+  const rowOf = (e: Entry) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={e.s ? () => setHold({ e }) : undefined} drag={e.s && movable(e) ? dragger : undefined} />;
   const dayList = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
   const undated = shown.filter((e) => e.src == "device" && !e.s).sort((p, q) => +p.done - +q.done || (p.made || 0) - (q.made || 0));
 
@@ -421,7 +452,7 @@ function Home() {
           </View>
         </View>
       )}
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scroll} scrollEnabled={!drag} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
         {/* the month name, a rule, the year */}
         <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
@@ -504,14 +535,21 @@ function Home() {
         </View>
         <View ref={gridRef} {...pan.panHandlers} style={{ overflow: "hidden" }}>
           <Animated.View style={{ transform: [{ translateX: slideX }], opacity: fade }}>
-            <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => setSel(k)} />
+            <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} hit={hitRef} drop={drag?.to} onDay={(k) => { setSel(k); if (clip) setHold({ day: k }); }} />
           </Animated.View>
         </View>
 
         {/* the picked day (today at first), under the month */}
         <View style={{ paddingHorizontal: 12, paddingTop: 20 }}>
           <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>{longDay(sel)}</T>
-          {dayList.map((e) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
+          {clip && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: t.soft, paddingLeft: 10, marginBottom: 4 }}>
+              <T numberOfLines={1} style={{ flex: 1, fontSize: 13, color: t.sub }}>{`${clip.cut ? "잘라냄" : "복사함"} · ${clip.e.name}`}</T>
+              <Btn label="붙여넣기" onPress={() => paste(sel)} textStyle={{ fontSize: 14, fontFamily: FONT.semi }} />
+              <Btn label="취소" onPress={() => setClip(null)} textStyle={{ fontSize: 14, color: t.sub }} />
+            </View>
+          )}
+          {dayList.map(rowOf)}
           {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
         </View>
 
@@ -931,6 +969,34 @@ function Home() {
           </View>
         </View>
       </Modal>
+
+      {/* a held entry: copy or cut it; a day, with something copied: paste it there */}
+      <Modal visible={!!hold} transparent animationType="fade" onRequestClose={() => setHold(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setHold(null)} accessibilityLabel="닫기">
+          <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 4, maxWidth: 360, width: "100%", alignSelf: "center" }}>
+            <T numberOfLines={2} style={{ fontSize: 18, letterSpacing: -0.6, marginBottom: 6 }}>{hold?.e ? hold.e.name : hold?.day ? longDay(hold.day) : ""}</T>
+            {hold?.e ? (
+              <>
+                <Btn kind="line" label="복사" onPress={() => { setClip({ e: hold.e!, cut: false }); setHold(null); }} />
+                {movable(hold.e) && <Btn kind="line" label="잘라내기" onPress={() => { setClip({ e: hold.e!, cut: true }); setHold(null); }} />}
+                {clip && hold.e.s && <Btn kind="line" label="이 날짜에 붙여넣기" onPress={() => paste(hold.e!.s)} />}
+              </>
+            ) : clip && hold?.day ? (
+              <>
+                <T numberOfLines={1} style={{ fontSize: 13, color: t.sub, marginBottom: 4 }}>{`${clip.cut ? "잘라낸" : "복사한"} 일정 · ${clip.e.name}`}</T>
+                <Btn kind="solid" label="붙여넣기" onPress={() => paste(hold.day!)} />
+                <Btn kind="line" label={clip.cut ? "잘라내기 취소" : "복사 취소"} onPress={() => { setClip(null); setHold(null); }} />
+              </>
+            ) : null}
+            <Btn label="닫기" onPress={() => setHold(null)} style={{ alignSelf: "flex-end", marginTop: 4 }} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+      {drag && (
+        <View pointerEvents="none" style={{ position: "absolute", left: drag.x - 20, top: drag.y - 34, maxWidth: 220, backgroundColor: t.ink, paddingHorizontal: 10, paddingVertical: 6 }}>
+          <T numberOfLines={1} style={{ color: t.bg, fontSize: 14 }}>{(drag.to ? `${+drag.to.slice(5, 7)}/${+drag.to.slice(8)} · ` : "") + drag.e.name}</T>
+        </View>
+      )}
 
       {/* the day sheet */}
       <Modal visible={dayOpen} transparent animationType="slide" onRequestClose={() => setDayOpen(false)}>

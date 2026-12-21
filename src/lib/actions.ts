@@ -239,3 +239,48 @@ function ruleFor(x: Entry, V: Vals, o: Rule, R0: string, s1: string, by: number)
 }
 /** a rule that counted its days keeps only the days that were left */
 const fromRule = (R: Rule, o: Rule, rest: number | null): Rule => (R.e == "count" && o.e == "count" && R.count == o.count && rest != null ? { ...R, count: Math.max(1, rest) } : R);
+
+// ---------- moving, copying ----------
+
+/** what the edit sheet would hand over for e, as it is */
+function valsOf(e: Entry): Vals {
+  const a = e.ann;
+  return {
+    kind: e.ann ? "ann" : e.kind,
+    name: e.name == "(제목 없음)" ? "" : e.name,
+    tag: e.tag,
+    s: e.s,
+    f: e.kind == "range" || e.all ? e.f : e.re,
+    all: e.all,
+    st: e.st || "10:00",
+    et: e.et || "11:00",
+    priv: e.priv,
+    cal: e.src == "google" ? e.cal : e.cal || "device",
+    color: own(e),
+    R: newR(),
+    ann: a ? { m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap } : { m: 1, d: 1, y: 0, lunar: false, leap: false },
+    alarm: alarmOf(e),
+  };
+}
+const shifted = (e: Entry, to: string): Vals => {
+  const V = valsOf(e), by = span(e.s, to);
+  V.s = to;
+  V.f = V.f ? plus(V.f, by) : to;
+  if (V.kind == "ann") V.ann = { ...V.ann, m: +to.slice(5, 7), d: +to.slice(8), lunar: false, leap: false };
+  return V;
+};
+/** can it be moved by hand: the person's own entries, not holidays nor what they may only look at */
+export const movable = (e: Entry) => !!e.s && !e.locked && !(e.hol && !e.ann) && !(e.ann?.lunar);
+
+/** move e (one day of it, for a series) so that it starts on day to */
+export async function moveEntry(e: Entry, to: string) {
+  if (!movable(e) || to == e.s) return;
+  await saveEntry(e, shifted(e, to), "one", "");
+}
+/** a copy of e (just that day, for a series) that starts on day to; what may not be changed goes to the person's own calendar */
+export async function copyEntry(e: Entry, to: string) {
+  const V = shifted(e, to);
+  if (e.locked || (e.hol && !e.ann) || (e.src == "google" && !calList.find((c) => c.id == e.cal)?.write)) V.cal = "device";
+  if (e.ann?.lunar) V.ann = { ...valsOf(e).ann };
+  await saveEntry(null, V);
+}

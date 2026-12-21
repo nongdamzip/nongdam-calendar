@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { plus, span } from "../lib/date";
 import { Entry, ORD, late } from "../lib/model";
@@ -9,7 +9,11 @@ import { T } from "./ui";
 const MAX = 5, HEAD = 26, ONE = 17, RANGE = 17;
 
 /** the month: weeks of seven days with each entry drawn across the days it covers */
-export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void }) {
+export type Hit = { measure: () => void; at: (x: number, y: number) => string | null };
+
+/** the month: weeks of seven days with each entry drawn across the days it covers.
+ *  hit finds the day under a point on the screen (for dropping); drop is the day marked as the place it would go */
+export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay, hit, drop }: { start: string; weeks: number; cur: string; now: string; sel: string; evs: Entry[]; offs: Set<string>; tag: string | null; onDay: (k: string) => void; hit?: React.MutableRefObject<Hit | null>; drop?: string | null }) {
   // times only on a computer's wide window; a phone's cells are too narrow
   const width = useWindowDimensions().width;
   const wide = Platform.OS == "web" && width >= 600 && typeof matchMedia == "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -43,16 +47,32 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay }
     });
   }, [start, weeks, evs]);
 
+  const box = useRef<any>(null), rect = useRef({ x: 0, y: 0, w: 0 });
+  if (hit)
+    hit.current = {
+      measure: () => box.current?.measureInWindow((x: number, y: number, w: number) => (rect.current = { x, y, w })),
+      at: (x, y) => {
+        const r = rect.current;
+        if (!r.w || x < r.x || x >= r.x + r.w) return null;
+        let top = r.y;
+        for (let w = 0; w < W.length; w++) {
+          if (y >= top && y < top + W[w].height) return plus(W[w].a, Math.min(6, Math.floor(((x - r.x) / r.w) * 7)));
+          top += W[w].height;
+        }
+        return null;
+      },
+    };
+
   const pct = (n: number) => `${(n / 7) * 100}%` as const;
   return (
-    <View style={{ marginHorizontal: 12 }}>
+    <View ref={box} style={{ marginHorizontal: 12 }}>
       {W.map(({ a, z, placed, more, top, height, bottom }) => (
         <View key={a} style={{ height }}>
           {Array.from({ length: 7 }, (_, i) => {
             const k = plus(a, i), out = k.slice(0, 7) != cur.slice(0, 7), red = i == 0 || offs.has(k);
             return (
               <Pressable key={k} onPress={() => onDay(k)} accessibilityRole="button" accessibilityLabel={`${+k.slice(5, 7)}월 ${+k.slice(8)}일`}
-                style={{ position: "absolute", top: 0, bottom: 0, left: pct(i), width: pct(1), paddingTop: 3, paddingLeft: 4, backgroundColor: k == sel ? t.soft : "transparent" }}>
+                style={{ position: "absolute", top: 0, bottom: 0, left: pct(i), width: pct(1), paddingTop: 3, paddingLeft: 4, backgroundColor: k == sel || k == drop ? t.soft : "transparent", ...(k == drop ? { borderWidth: 2, borderColor: t.ink } : null) }}>
                 <View style={k == now ? { width: 22, height: 22, borderRadius: 11, backgroundColor: t.sunc, alignItems: "center", justifyContent: "center", marginTop: -2, marginLeft: -2 } : null}>
                   <T style={{ fontFamily: FONT.mono, fontSize: 12, lineHeight: 18, color: k == now ? "#1d1d1b" : red ? t.red : t.ink, opacity: out ? 0.45 : 1 }}>{k.slice(8)}</T>
                 </View>
