@@ -700,7 +700,6 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setImp({ ...imp, open: false })} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>생일·기념일 한꺼번에 넣기</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"한 줄에 하나씩 붙여넣어줘. 이미 있는 건 건너뛰어.\n12/23 최민진 생일\n12/29 박예송 생일 1992   ← 태어난 해\n음 8/15 할머니 생신   ← 음력 (윤달은 음윤)"}</T>
           {CT.contactsAvailable() && (
             <Btn kind="line" label="폰 연락처에서 생일·기념일 불러오기" style={{ alignSelf: "flex-start" }} onPress={async () => {
               if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처를 볼 수 없어. 설정 > NongdamTime > 연락처를 켜줘." }));
@@ -720,7 +719,7 @@ function Home() {
               i.click();
             }} />
           )}
-          <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder="여기에 붙여넣기" placeholderTextColor={t.sub} autoCorrect={false}
+          <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder={"한 줄에 하나씩\n12/23 최민진 생일\n12/29 박예송 생일 1992\n음 8/15 할머니 생신"} placeholderTextColor={t.sub} autoCorrect={false}
             style={{ minHeight: 160, maxHeight: 320, fontSize: 15, lineHeight: 22, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg, textAlignVertical: "top" }} />
           {!!imp.msg && <T style={{ fontSize: 14, color: t.blue }}>{imp.msg}</T>}
           <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
