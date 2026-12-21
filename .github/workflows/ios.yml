@@ -13,6 +13,10 @@ on:
         description: "First build: let EAS make the signing certificate"
         type: boolean
         default: false
+      only_submit:
+        description: "Don't build: wait for the last build and send it to TestFlight"
+        type: boolean
+        default: false
       app_id:
         description: "The app's Apple ID in App Store Connect (a number), for TestFlight"
         type: string
@@ -58,13 +62,22 @@ jobs:
               const j = await r.json().catch(() => ({}));
               console.log(u, r.status, (j.errors || []).map((x) => x.code + ": " + x.detail).join(" | "));
             } })();' || true
+      - name: Wait for the last build, instead of making one
+        if: ${{ inputs.only_submit }}
+        run: |
+          for i in $(seq 90); do
+            st=$(npx eas-cli@latest build:list --platform ios --limit 1 --json --non-interactive | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d)[0].status))')
+            echo "last build: $st"
+            case "$st" in FINISHED) exit 0;; ERRORED|CANCELED) exit 1;; esac
+            sleep 30
+          done; exit 1
       - name: Build
-        if: ${{ !inputs.first }}
+        if: ${{ !inputs.first && !inputs.only_submit }}
         run: npx eas-cli@latest build --platform ios --profile production --non-interactive --wait
       # EAS makes the signing certificate and profile only when it runs interactively, so the
       # first build runs in a pseudo-terminal and takes each question's default answer.
       - name: First build (makes the signing certificate)
-        if: ${{ inputs.first }}
+        if: ${{ inputs.first && !inputs.only_submit }}
         run: |
           sudo apt-get install -y -qq expect >/dev/null
           cat > first.exp <<'X'
@@ -76,7 +89,7 @@ jobs:
             -re {\(y/N\)} { send "\r"; exp_continue }
             -re {arrow-keys|Use arrow} { send "\r"; exp_continue }
             -re {Apple Team ID:} { if {$env(EXPO_APPLE_TEAM_ID) eq ""} { puts "\n>> APPLE_TEAM_ID secret is empty"; exit 2 }; send "$env(EXPO_APPLE_TEAM_ID)\r"; exp_continue }
-            -re {Apple ID:|Password|Provider} { puts "\n>> asked for something only you can answer"; exit 2 }
+            -re {\? (Apple ID|Password|Provider)} { puts "\n>> asked for something only you can answer"; exit 2 }
             timeout { exit 3 }
             eof
           }
