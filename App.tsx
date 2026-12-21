@@ -406,14 +406,12 @@ function Home() {
           <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
           <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <View style={{ flex: 1 }} />
-          {/* the app's account: its id, or a way to log in */}
-          {SP.shareReady() && acct.ready && (
-            <Btn label={acct.me || "로그인"} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={acct.me ? { fontSize: 13, color: t.sub, fontFamily: FONT.mono } : { fontSize: 13, textDecorationLine: "underline" }} />
-          )}
-          {/* other calendars, until one is connected (then from the settings) */}
-          {!signed && !saved.ios && (
-            <Btn label="외부 캘린더 연결" kind="line" onPress={() => setExt({ open: true, msg: "" })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
-          )}
+          {/* the app's account: its id, or a way to log in (other calendars are connected from the settings) */}
+          {SP.shareReady() && acct.ready && (acct.me ? (
+            <Btn label={acct.me} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, color: t.sub, fontFamily: FONT.mono }} />
+          ) : (
+            <Btn label="로그인" kind="line" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
+          ))}
         </View>
         {tagList.length > 0 && (
           <Bar style={{ marginHorizontal: 12, marginVertical: 8 }}>
