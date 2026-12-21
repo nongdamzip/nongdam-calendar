@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, AppState, Easing, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, AppState, Dimensions, Easing, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { Drag, EntryRow } from "./src/components/EntryRow";
@@ -76,7 +76,7 @@ function Home() {
   const holdAt = useRef(0);
   const setHold = (h: { e?: Entry; day?: string } | null) => { if (h) holdAt.current = Date.now(); setHold0(h); };
   const [drag, setDrag] = useState<{ e: Entry; x: number; y: number; to: string | null } | null>(null);
-  const hitRef = useRef<Hit | null>(null), dragRef = useRef(drag);
+  const hitRef = useRef<Hit | null>(null), dragRef = useRef(drag), scrollY = useRef(0);
   dragRef.current = drag;
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
@@ -415,17 +415,31 @@ function Home() {
     if (cut) setClip(null);
     put(e, day, cut);
   };
+  // a finger held near the top or bottom of the screen scrolls the page, so the month can be reached from far down
+  const auto = useRef({ y: 0, timer: 0 as any });
+  const edge = () => {
+    const a = auto.current, h = Dimensions.get("window").height;
+    const v = a.y < 140 ? -Math.ceil((140 - a.y) / 8) : a.y > h - 120 ? Math.ceil((a.y - (h - 120)) / 8) : 0;
+    if (!v || !dragRef.current) return;
+    const top = Math.max(0, scrollY.current + v);
+    if (top == scrollY.current) return;
+    scrollY.current = top;
+    scroll.current?.scrollTo({ y: top, animated: false });
+    hitRef.current?.measure();
+    setDrag((d) => d && { ...d, to: hitRef.current?.at(d.x, d.y) ?? null });
+  };
   const dragger: Drag = {
-    begin: (e, x, y) => { hitRef.current?.measure(); setDrag({ e, x, y, to: null }); },
-    move: (x, y) => setDrag((d) => d && { ...d, x, y, to: hitRef.current?.at(x, y) ?? null }),
+    begin: (e, x, y) => { hitRef.current?.measure(); setDrag({ e, x, y, to: null }); auto.current.y = y; clearInterval(auto.current.timer); auto.current.timer = setInterval(edge, 16); },
+    move: (x, y) => { auto.current.y = y; setDrag((d) => d && { ...d, x, y, to: hitRef.current?.at(x, y) ?? null }); },
+    cancel: () => { clearInterval(auto.current.timer); setDrag(null); },
     end: (x, y) => {
+      clearInterval(auto.current.timer);
       const to = hitRef.current?.at(x, y) ?? null, d = dragRef.current;
       setDrag(null);
       if (d && to && to != d.e.s) put(d.e, to, true);
     },
-    cancel: () => setDrag(null),
   };
-  const rowOf = (e: Entry) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={e.s ? () => setHold({ e }) : undefined} drag={e.s && movable(e) ? dragger : undefined} />;
+  const rowOf = (e: Entry) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} drag={movable(e) ? dragger : undefined} />;
   const dayList = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
   const undated = shown.filter((e) => e.src == "device" && !e.s).sort((p, q) => +p.done - +q.done || (p.made || 0) - (q.made || 0));
 
@@ -455,7 +469,7 @@ function Home() {
           </View>
         </View>
       )}
-      <ScrollView ref={scroll} scrollEnabled={!drag} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scroll} scrollEnabled={!drag} onScroll={(v) => (scrollY.current = v.nativeEvent.contentOffset.y)} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
         {/* the month name, a rule, the year */}
         <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
@@ -563,7 +577,7 @@ function Home() {
         {undated.length > 0 && (
           <View style={{ paddingHorizontal: 12, paddingTop: 24 }}>
             <T style={{ fontSize: 24, letterSpacing: -1 }}>날짜 없는 할일</T>
-            {undated.map((e) => <EntryRow key={e.id} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
+            {undated.map(rowOf)}
           </View>
         )}
         </>)}
@@ -987,7 +1001,7 @@ function Home() {
               <>
                 <Btn kind="line" label="복사" onPress={() => { setClip({ e: hold.e!, cut: false }); setHold(null); }} />
                 {movable(hold.e) && <Btn kind="line" label="잘라내기" onPress={() => { setClip({ e: hold.e!, cut: true }); setHold(null); }} />}
-                {clip && hold.e.s && <Btn kind="line" label="이 날짜에 붙여넣기" onPress={() => paste(hold.e!.s)} />}
+                {clip && !!hold.e.s && <Btn kind="line" label="이 날짜에 붙여넣기" onPress={() => paste(hold.e!.s)} />}
               </>
             ) : clip && hold?.day ? (
               <>

@@ -3,7 +3,8 @@ import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Scope, Vals, own, remove, saveEntry, seriesOf, alarmOf } from "../lib/actions";
 import { ALL_DAY, TIMED, alarmText, askAlarms } from "../lib/notify";
-import { DAY, dow, key, plus, span } from "../lib/date";
+import { DAY, dow, key, longDay, plus, span, today } from "../lib/date";
+import { quick } from "../lib/quick";
 import { Cal, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
@@ -42,6 +43,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const [bad, setBad] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // a new event's or to-do's title that says when ("내일 3시 회의") sets the day and time, unless turned off
+  const [qOff, setQOff] = useState("");
   const [arm, setArm] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
   const [series, setSeries] = useState<Awaited<ReturnType<typeof seriesOf>> | null>(null);
@@ -57,7 +60,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     // a new entry goes to the calendar picked in the settings (내 캘린더 unless another was picked), if it can still be written to
     const dc = defCal && (local(defCal.id) || write.some((c) => c.id == defCal.id)) ? defCal.id : "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
-    setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
+    setQOff(""); setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
     setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null);
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
@@ -80,6 +83,9 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const isTodo = kind == "todo", isAnn = kind == "ann";
   const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm });
 
+  const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
+  const qUse = q && (kind == "event" ? q : q.s ? q : null);
+  const qText = qUse ? [qUse.s && longDay(qUse.s), kind == "event" && qUse.st && `${qUse.st}–${qUse.et}`].filter(Boolean).join(" ") : "";
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
     setBusy(true); setErr("");
@@ -90,6 +96,11 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
 
   const submit = () => {
     const V = vals();
+    if (qUse) {
+      V.name = qUse.name;
+      if (qUse.s) V.s = V.f = qUse.s;
+      if (kind == "event" && qUse.st) { V.all = false; V.st = qUse.st; V.et = qUse.et; V.f = qUse.et <= qUse.st ? plus(V.s, 1) : V.s; }
+    }
     if (!V.name) return fail("name");
     if (isAnn) {
       if (an.y && !(an.y >= 1900 && an.y <= 2100)) return fail("year");
@@ -167,7 +178,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 <Seg items={(x?.rec ? ["event", "range", "todo"] : ["event", "range", "todo", "ann"]).map((k) => [k as Kind, KIND[k as Kind]])} on={(k) => k == kind} pick={pickKind} />
               )}
               <Label>제목</Label>
-              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setName(v); setBad(""); }} placeholder={HINT[kind]} autoFocus={!x} returnKeyType="done" />
+              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setName(v); setBad(""); }} placeholder={x ? HINT[kind] : kind == "event" ? "예: 내일 오후 3시 회의" : kind == "todo" ? "예: 금요일 보고서 내기" : HINT[kind]} autoFocus={!x} returnKeyType="done" onSubmitEditing={() => qUse && submit()} />
+              {!!qUse && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, backgroundColor: t.soft, paddingLeft: 10 }}>
+                  <T style={{ flex: 1, fontSize: 13, color: t.ink, lineHeight: 18, paddingVertical: 8 }}>{`→ ${qText} · ${qUse.name}`}</T>
+                  <Btn label="그대로 두기" onPress={() => setQOff(name)} textStyle={{ fontSize: 13, color: t.sub }} />
+                </View>
+              )}
               {isAnn ? (
                 <>
                   <Seg style={{ marginTop: 14 }} items={[[0, "양력"], [1, "음력"]]} on={(v) => !!v == an.lunar} pick={(v) => setAn({ ...an, lunar: !!v, d: Math.min(an.d, v ? 30 : an.d) })} />

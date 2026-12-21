@@ -263,14 +263,17 @@ function valsOf(e: Entry): Vals {
   };
 }
 const shifted = (e: Entry, to: string): Vals => {
-  const V = valsOf(e), by = span(e.s, to);
+  const V = valsOf(e);
+  // a to-do with no day gets one
+  if (!e.s) return { ...V, s: to, f: "" };
+  const by = span(e.s, to);
   V.s = to;
   V.f = V.f ? plus(V.f, by) : to;
   if (V.kind == "ann") V.ann = { ...V.ann, m: +to.slice(5, 7), d: +to.slice(8), lunar: false, leap: false };
   return V;
 };
 /** can it be moved by hand: the person's own entries, not holidays nor what they may only look at */
-export const movable = (e: Entry) => !!e.s && !e.locked && !(e.hol && !e.ann) && !(e.ann?.lunar);
+export const movable = (e: Entry) => (!!e.s || (e.todo && e.src == "device")) && !e.locked && !(e.hol && !e.ann) && !(e.ann?.lunar);
 
 /** move e (one day of it, for a series) so that it starts on day to */
 export async function moveEntry(e: Entry, to: string) {
