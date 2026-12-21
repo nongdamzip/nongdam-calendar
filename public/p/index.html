@@ -18,10 +18,8 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
 main{max-width:980px;margin:auto;padding-bottom:40px}
-/* like the app: the project as a small chip under the month, then the date it was made */
-.tags{display:flex;align-items:center;gap:10px;margin:4px 12px 10px}
-.tags h1{margin:0;font-size:13px;font-weight:600;line-height:32px;padding:0 12px;border-radius:16px;background:var(--b);letter-spacing:-.02em}
-.tags p{margin:0;font-size:13px;color:var(--sub)}
+header{display:flex;align-items:center;gap:12px;margin:12px 12px 0;padding:10px 14px;background:var(--b)}
+h1{font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.2;margin:0;flex:1}header p{margin:0;font-size:14px}
 .note{margin:40px 16px;color:var(--sub);text-align:center}
 section{padding-top:22px}h2{margin:0}
 .mast{display:flex;align-items:center;gap:clamp(12px,3vw,28px);padding:10px 14px 12px;font-weight:300;font-size:clamp(60px,17vw,132px);line-height:.98;letter-spacing:-.065em}
@@ -54,7 +52,7 @@ li time{color:var(--sub);font:14px/1.7 "DM Mono",ui-monospace,Menlo,monospace;le
 </style>
 </head>
 <body>
-<main><div id="m"><p class="note">일정을 불러오는 중이에요…</p></div></main>
+<main><header hidden><h1 id="t"></h1><p id="as"></p></header><div id="m"><p class="note">일정을 불러오는 중이에요…</p></div></main>
 <script>
 (async () => {
 const $ = (i) => document.getElementById(i), DAY = "일월화수목금토", p2 = (n) => String(n).padStart(2, "0");
@@ -78,6 +76,7 @@ try {
 
 document.documentElement.dataset.slot = String(+X.slot % 6);
 document.title = X.project + " 일정";
+$("t").textContent = X.project + " 일정"; $("as").textContent = dd(X.updated) + " 기준"; document.querySelector("header").hidden = false;
 const now = key(new Date()), H = X.holidays || {};
 const E = [...(X.events || [])].sort((p, q) => p.s.localeCompare(q.s) || (p.f > p.s) - (q.f > q.s) || !p.t - !q.t || (p.t || "").localeCompare(q.t || ""));
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -86,7 +85,7 @@ const first = X.from.slice(0, 7), last = E.reduce((m, e) => (e.f > m ? e.f : m),
 for (let c = D(first + "-01"); key(c).slice(0, 7) <= last; c.setMonth(c.getMonth() + 1)) {
   const a = key(c), z = key(new Date(c.getFullYear(), c.getMonth() + 1, 0)), M = E.filter((e) => e.s <= z && e.f >= a);
   if (!M.length) continue;
-  h += `<section><h2 class="mast" aria-label="${c.getFullYear()}년 ${c.getMonth() + 1}월"><span>${MON[c.getMonth()]}</span><span>’${String(c.getFullYear()).slice(2)}</span></h2>${h ? "" : `<div class="tags"><h1>${esc(X.project)}</h1><p>${dd(X.updated)} 기준</p></div>`}<div class="dow"><span><em>SUN</em></span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span><em>SAT</em></span></div><div class="grid">`;
+  h += `<section><h2 class="mast" aria-label="${c.getFullYear()}년 ${c.getMonth() + 1}월"><span>${MON[c.getMonth()]}</span><span>’${String(c.getFullYear()).slice(2)}</span></h2><div class="dow"><span><em>SUN</em></span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span><em>SAT</em></span></div><div class="grid">`;
   for (let w = plus(a, -c.getDay()); w <= z; w = plus(w, 7)) {
     const we = plus(w, 6), lo = w < a ? a : w, hi = we > z ? z : we, occ = [];
     h += '<div class="week">';
