@@ -68,7 +68,7 @@ function Home() {
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
   const [pull, setPull] = useState(0);
-  const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
+  const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean; code?: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
   const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false, mail: "", mailEdit: false, email: "" });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me, ready: true }))); }, []);
@@ -174,7 +174,7 @@ function Home() {
     if (!code) return;
     history.replaceState(null, "", location.pathname);
     if (!SP.isWidgetCode(code)) return;
-    SP.takeWidget(code).then(() => setWid({ open: true, busy: false, arm: false, msg: SP.syncInfo.err ? "위젯 연결 실패: " + SP.syncInfo.err : "이 기기에 위젯을 연결했어요." }));
+    SP.takeWidget(code).then(() => setWid({ open: true, code: true, busy: false, arm: false, msg: SP.syncInfo.err ? "위젯 연결 실패: " + SP.syncInfo.err : "이 기기에 위젯을 연결했어요." }));
   }, []);
   // opened from a shared calendar's invite link (…/?join=…): join it (after logging in, if need be)
   useEffect(() => {
@@ -473,7 +473,7 @@ function Home() {
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
-            <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
+            <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, code: false, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
           </ScrollView>
         </View>
       </Modal>
@@ -710,41 +710,39 @@ function Home() {
             );
           })()}
           {SP.shareReady() && <>
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>위젯 코드</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯용 코드예요. 다른 사람에게는 보내지 마세요."}</T>
-          {saved.widget ? (
-            <>
-              <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
-              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                <Btn kind="solid" label="코드 복사" onPress={async () => { await Clipboard.setStringAsync(saved.widget); setWid({ ...wid, msg: "복사했어요." }); }} />
-                <Btn kind="danger" label={wid.arm ? "끌까요?" : "연결 끊기"} disabled={wid.busy} onPress={async () => {
-                  if (!wid.arm) return setWid({ ...wid, arm: true });
-                  setWid({ ...wid, busy: true });
-                  try { await SP.closeWidget(); setWid({ open: true, busy: false, arm: false, msg: "위젯 연결을 끊었어요." }); }
-                  catch (e: any) { setWid({ ...wid, busy: false, arm: false, msg: e?.message || "끊지 못했어요." }); }
-                }} />
-              </View>
-            </>
-          ) : (
-            <Btn kind="solid" label={wid.busy ? "만드는 중…" : "코드 만들기"} disabled={wid.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
-              setWid({ ...wid, busy: true });
-              try { await SP.openWidget(cals); setWid({ open: true, busy: false, arm: false, msg: "" }); }
-              catch (e: any) { setWid({ ...wid, busy: false, msg: e?.message || "만들지 못했어요." }); }
-            }} />
-          )}
-          {!!wid.msg && <T style={{ fontSize: 14, color: t.blue }}>{wid.msg}</T>}
-          {!!saved.widget && (
-            <View style={{ marginTop: 10 }}>
-              <T style={{ fontSize: 12, color: t.sub }}>
-                {`앱 ${SP.syncInfo.build} · 위젯 보냄 ${SP.syncInfo.sent || "아직"} · 동기화 ${SP.syncInfo.vault || "아직"}${SP.syncInfo.err ? " · 오류 " + SP.syncInfo.err : ""}`}
-              </T>
-              <Btn label={wid.busy ? "보내는 중…" : "위젯 지금 보내기"} disabled={wid.busy} style={{ alignSelf: "flex-start", marginTop: 4 }} textStyle={{ fontSize: 14 }} onPress={async () => {
-                setWid({ ...wid, busy: true });
-                try { await SP.pushNow(cals); } catch {}
-                setWid({ ...wid, busy: false, msg: SP.syncInfo.err ? "보내지 못했어요: " + SP.syncInfo.err : "보냈어요." });
-              }} />
-            </View>
-          )}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>위젯</T>
+          <Btn kind="line" label="위젯 코드" style={{ alignSelf: "flex-start" }} onPress={() => setWid({ ...wid, code: true, arm: false, msg: "" })} />
+          {/* the code itself, only when asked for */}
+          <Modal visible={wid.code} transparent animationType="fade" onRequestClose={() => setWid({ ...wid, code: false })}>
+            <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setWid({ ...wid, code: false, arm: false })} accessibilityLabel="닫기">
+              <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 10, maxWidth: 420, width: "100%", alignSelf: "center" }}>
+                <T style={{ fontSize: 20, letterSpacing: -0.6 }}>위젯 코드</T>
+                <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯용 코드예요. 다른 사람에게는 보내지 마세요."}</T>
+                {saved.widget ? (
+                  <>
+                    <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
+                    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                      <Btn kind="solid" label="코드 복사" onPress={async () => { await Clipboard.setStringAsync(saved.widget); setWid({ ...wid, msg: "복사했어요." }); }} />
+                      <Btn kind="danger" label={wid.arm ? "끊을까요?" : "연결 끊기"} disabled={wid.busy} onPress={async () => {
+                        if (!wid.arm) return setWid({ ...wid, arm: true });
+                        setWid({ ...wid, busy: true });
+                        try { await SP.closeWidget(); setWid({ ...wid, busy: false, arm: false, msg: "위젯 연결을 끊었어요." }); }
+                        catch (e: any) { setWid({ ...wid, busy: false, arm: false, msg: e?.message || "끊지 못했어요." }); }
+                      }} />
+                    </View>
+                  </>
+                ) : (
+                  <Btn kind="solid" label={wid.busy ? "만드는 중…" : "코드 만들기"} disabled={wid.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                    setWid({ ...wid, busy: true });
+                    try { await SP.openWidget(cals); setWid({ ...wid, busy: false, arm: false, msg: "" }); }
+                    catch (e: any) { setWid({ ...wid, busy: false, msg: e?.message || "만들지 못했어요." }); }
+                  }} />
+                )}
+                {!!wid.msg && <T style={{ fontSize: 14, color: t.blue }}>{wid.msg}</T>}
+                <Btn label="닫기" onPress={() => setWid({ ...wid, code: false, arm: false })} style={{ alignSelf: "flex-end" }} />
+              </Pressable>
+            </Pressable>
+          </Modal>
           </>}
           <Btn label="닫기" onPress={() => setWid({ ...wid, open: false })} style={{ alignSelf: "flex-end" }} />
         </ScrollView>
