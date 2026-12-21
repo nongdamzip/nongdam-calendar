@@ -17,12 +17,16 @@ import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/d
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
 import { planAlarms } from "./src/lib/notify";
+import { find } from "./src/lib/search";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
 import { readAnns, vcardLines } from "./src/lib/importAnns";
 import * as CT from "./src/lib/contacts";
+
+// the search field's height: the page starts scrolled past it
+const SEARCH_H = 56;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -57,7 +61,7 @@ const ROLE: Record<string, string> = { owner: "소유자", edit: "편집", view:
 function Home() {
   const t = useTheme();
   const ins = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   const back = useBack();
   const saved = useSaved();
   const [now, setNow] = useState(today());
@@ -70,6 +74,9 @@ function Home() {
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
   const [pull, setPull] = useState(0);
+  // search: a field just above the month, out of sight until the page is pulled down a little
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<{ q: string; list: Entry[]; busy: boolean }>({ q: "", list: [], busy: false });
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean; code?: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
   const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false, mail: "", mailEdit: false, email: "", pwEdit: false, pw2: "" });
@@ -253,6 +260,16 @@ function Home() {
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns, saved.defCal]);
+  useEffect(() => {
+    const n = q.trim();
+    if (!n) return setFound({ q: "", list: [], busy: false });
+    setFound((o) => ({ ...o, busy: true }));
+    const h = setTimeout(() => find(n, cals, getSaved().items, getSaved().anns).then((list) => setFound({ q: n, list, busy: false }), () => setFound({ q: n, list: [], busy: false })), 350);
+    return () => clearTimeout(h);
+  }, [q, cals, saved.items, saved.anns]);
+  // the search field starts hidden above the top
+  const hideSearch = () => (scroll.current as any)?.scrollTo?.({ y: SEARCH_H, animated: false });
+  const hid = useRef(Date.now()); // while the page is still taking shape, keep the field hidden
   // reminders: planned again a moment after anything changes, and each time the app comes back
   useEffect(() => {
     if (Platform.OS == "web") return;
@@ -405,8 +422,31 @@ function Home() {
           </View>
         </View>
       )}
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top + 8, paddingBottom: 110 + ins.bottom }}
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom, minHeight: winH + SEARCH_H }} keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => { if (Platform.OS != "ios" && Date.now() - hid.current < 2000) hideSearch(); }}
+        contentOffset={Platform.OS == "ios" ? { x: 0, y: SEARCH_H } : undefined}
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
+        <View style={{ height: SEARCH_H, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: 8 }}>
+          <TextInput value={q} onChangeText={setQ} placeholder="검색 (이름·태그)" placeholderTextColor={t.sub} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel="검색"
+            style={{ flex: 1, height: 40, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+          {!!q && <Btn label="취소" onPress={() => { setQ(""); hideSearch(); }} textStyle={{ fontSize: 14 }} />}
+        </View>
+        {q.trim() ? (
+          <View style={{ paddingHorizontal: 12, paddingTop: 8, minHeight: 600 }}>
+            {found.busy && <T style={{ color: t.sub, fontSize: 14, paddingVertical: 8 }}>찾는 중…</T>}
+            {!found.busy && found.q && !found.list.length && <T style={{ color: t.sub, fontSize: 15, paddingVertical: 12 }}>찾는 일정이 없어요.</T>}
+            {found.list.map((e, i) => (
+              <View key={e.src + e.cal + e.id}>
+                {e.s != found.list[i - 1]?.s && (
+                  <Pressable onPress={() => { setSel(e.s); setCur(e.s.slice(0, 7) + "-01"); setQ(""); hideSearch(); }} accessibilityRole="button" style={{ paddingTop: 14, paddingBottom: 2 }}>
+                    <T style={{ fontSize: 13, color: t.sub, fontFamily: FONT.semi }}>{e.s ? `${e.s.slice(0, 4)}년 ${longDay(e.s)}` : "날짜 없는 할일"}</T>
+                  </Pressable>
+                )}
+                <EntryRow e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />
+              </View>
+            ))}
+          </View>
+        ) : (<>
         {/* the month name, a rule, the year */}
         <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
@@ -476,6 +516,7 @@ function Home() {
             {undated.map((e) => <EntryRow key={e.id} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
           </View>
         )}
+        </>)}
       </ScrollView>
       <Fab label="선택한 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
       {/* the menu: which calendars are shown */}

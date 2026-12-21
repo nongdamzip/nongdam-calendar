@@ -240,6 +240,14 @@ export async function listEvents(cal: Cal, a: string, z: string, single = true):
   } while (pageToken);
   return out.filter((e) => e.status != "cancelled").map((e) => norm(e, cal)).filter(Boolean) as Entry[];
 }
+/** a calendar's events between a and z whose title has q in it */
+export async function searchEvents(cal: Cal, q: string, a: string, z: string): Promise<Entry[]> {
+  if (IOS.isIos(cal.id)) return listEvents(cal, a, z);
+  const r = await api(`/calendars/${cid(cal.id)}/events`, {}, {
+    q, timeMin: new Date(a + "T00:00:00").toISOString(), timeMax: new Date(z + "T00:00:00").toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250",
+  });
+  return (r.items || []).filter((e: any) => e.status != "cancelled").map((e: any) => norm(e, cal)).filter(Boolean) as Entry[];
+}
 // a calendar "ios:<id>" is the iPhone's own (see ios.ts), any other Google's
 export const getEvent = async (cal: Cal, id: string) => norm(IOS.isIos(cal.id) ? await IOS.getEvent(id) : await api(`/calendars/${cid(cal.id)}/events/${cid(id)}`), cal);
 export const insertEvent = (cal: string, body: any) => (IOS.isIos(cal) ? IOS.insertEvent(cal, body) : api(`/calendars/${cid(cal)}/events`, { method: "POST", body: JSON.stringify(body) }));
