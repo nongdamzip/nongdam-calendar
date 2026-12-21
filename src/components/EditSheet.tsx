@@ -207,8 +207,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const tq = tg.replace(/[\[\]]/g, "").trim().toLowerCase();
   const tagHits = !tagTyped || !tq ? [] : Object.keys(tags)
     .filter((g) => g.toLowerCase().includes(tq) && g.toLowerCase() != tq)
-    .sort((p, q) => +q.toLowerCase().startsWith(tq) - +p.toLowerCase().startsWith(tq) || (tagUse?.[q] || 0) - (tagUse?.[p] || 0))
-    .slice(0, 6);
+    // most recently used first; ones never picked here, newest made first
+    .sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0) || tags[q] - tags[p]);
   const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
   const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
