@@ -311,6 +311,7 @@ struct ListWidget: Widget {
   }
 }
 
+#if !RENDER
 @main
 struct NongdamWidgets: WidgetBundle {
   var body: some Widget {
@@ -318,3 +319,4 @@ struct NongdamWidgets: WidgetBundle {
     ListWidget()
   }
 }
+#endif

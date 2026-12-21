@@ -43,6 +43,11 @@ jobs:
         env:
           P8: ${{ secrets.ASC_KEY_P8 }}
       - run: npx eas-cli@latest whoami
+      # the widget target is signed with the team too: give it to the app config for this build only
+      - name: The Team ID, into app.json for this run only
+        run: |
+          node -e 'const fs=require("fs"),a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.ios.appleTeamId=process.env.EXPO_APPLE_TEAM_ID;fs.writeFileSync("app.json",JSON.stringify(a,null,2))'
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "team id (not pushed)"
       - name: Check the App Store Connect key (prints only its shape and Apple's answers)
         run: |
           node -e '
