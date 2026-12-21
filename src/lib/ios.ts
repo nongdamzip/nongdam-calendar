@@ -71,6 +71,8 @@ function toG(e: Cal.Event, one: boolean) {
   return {
     id,
     summary: e.title || "",
+    location: e.location || "",
+    description: e.notes || "",
     start: at(a),
     end: all ? { date: plus(last, 1) } : { dateTime: b.toISOString() },
     ...(one && rec ? { recurringEventId: e.id, originalStartTime: at(o) } : {}),
@@ -113,6 +115,8 @@ function rule(lines: string[]): Cal.RecurrenceRule | null {
 function details(b: any) {
   const d: any = {};
   if (b.summary != null) d.title = b.summary;
+  if (b.location != null) d.location = b.location;
+  if (b.description != null) d.notes = b.description;
   if (b.start) {
     if (b.start.date) {
       d.allDay = true;

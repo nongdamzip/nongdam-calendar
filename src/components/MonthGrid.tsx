@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { plus, span } from "../lib/date";
+import { D, plus, span } from "../lib/date";
 import { Entry, ORD, late } from "../lib/model";
 import { FONT, useTheme } from "../lib/theme";
 import { Lock, useInk } from "./ink";
@@ -75,7 +75,7 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay, 
       {W.map(({ a, z, placed, more, top, height, bottom }) => (
         <View key={a} style={{ height }}>
           {Array.from({ length: 7 }, (_, i) => {
-            const k = plus(a, i), out = k.slice(0, 7) != cur.slice(0, 7), red = i == 0 || offs.has(k);
+            const k = plus(a, i), out = k.slice(0, 7) != cur.slice(0, 7), red = D(k).getDay() == 0 || offs.has(k);
             return (
               <Pressable key={k} onPress={() => onDay(k)} accessibilityRole="button" accessibilityLabel={`${+k.slice(5, 7)}월 ${+k.slice(8)}일`}
                 style={{ position: "absolute", top: 0, bottom: 0, left: pct(i), width: pct(1), paddingTop: 3, paddingLeft: 4, backgroundColor: k == sel || k == drop ? t.soft : "transparent", ...(k == drop ? { borderWidth: 2, borderColor: t.ink } : null) }}>

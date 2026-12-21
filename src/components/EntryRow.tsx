@@ -134,6 +134,7 @@ export function EntryRow({ e, onOpen, onTick, onHold, drag, onDone, onDelete, pi
           ) : (
             <T style={{ color: c.tx, backgroundColor: c.b, paddingHorizontal: 8, paddingVertical: 3 }}>{!e.all ? "· " : ""}{lock}{n}</T>
           )}
+          {!!e.loc && <T numberOfLines={1} style={{ width: "100%", fontSize: 12, color: t.sub, marginTop: 3 }}>{e.loc}</T>}
         </View>
       </>)}
     </Animated.View>

@@ -22,6 +22,8 @@ export type Vals = {
   R: Rule;
   ann: Omit<Ann, "id" | "name" | "color">;
   alarm: number | null;
+  loc?: string;
+  note?: string;
 };
 /** an entry's reminder, in minutes before (null: none) */
 export function alarmOf(e: Entry): number | null {
@@ -72,6 +74,7 @@ function newItem(V: Vals, s = V.s, f = V.f, rep = ""): Item {
   return {
     id: newId(), kind: V.kind == "ann" ? "event" : V.kind, name: V.name, tag: V.tag, s, f: V.kind == "todo" ? s : f,
     all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, rep, done: false, doneOn: [], skip: [], made: Date.now(), alarm: V.alarm,
+    ...(V.loc ? { loc: V.loc } : {}), ...(V.note ? { note: V.note } : {}),
     ...(V.cal.startsWith("sc:") ? { cal: V.cal.slice(3) } : {}),
   };
 }
@@ -81,6 +84,8 @@ function gBody(V: Vals, s: string, f: string, rule: string, extra: string[] = []
     summary: join({ todo: V.kind == "todo", tag: V.tag, name: V.name }),
     ...G.when(V.all, s, f, V.st, V.et),
     visibility: V.priv ? "private" : "default",
+    ...(V.loc != null ? { location: V.loc } : {}),
+    ...(V.note != null ? { description: V.note } : {}),
     colorId: gid || null,
     ...(rule ? { recurrence: rule == "KEEP" ? extra : ["RRULE:" + rule, ...extra] } : {}),
   };
@@ -170,7 +175,7 @@ export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 =
   if (x.src == "device") {
     const it = itemOf(x)!;
     const len = span(V.s, V.kind == "todo" ? V.s : V.f);
-    const fields = { kind: V.kind as Item["kind"], name: V.name, tag: V.tag, all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, alarm: V.alarm };
+    const fields = { kind: V.kind as Item["kind"], name: V.name, tag: V.tag, all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, alarm: V.alarm, loc: V.loc || "", note: V.note || "" };
     if (!x.rec) {
       let rule = V.s ? buildR(V.s, fields.all, V.R) : "";
       if (rule == "KEEP") rule = it.rep;
@@ -260,6 +265,8 @@ function valsOf(e: Entry): Vals {
     R: newR(),
     ann: a ? { m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap } : { m: 1, d: 1, y: 0, lunar: false, leap: false },
     alarm: alarmOf(e),
+    loc: e.loc || "",
+    note: e.note || "",
   };
 }
 const shifted = (e: Entry, to: string): Vals => {

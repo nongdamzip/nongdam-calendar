@@ -27,6 +27,8 @@ export type Entry = {
   off: boolean; // a public holiday
   locked: boolean;
   link?: string;
+  loc?: string; // where
+  note?: string; // a note
   hex: string; // our own colour, if any
   colorId?: string;
   rec: boolean; // one day of a repeating series
@@ -60,6 +62,8 @@ export type Item = {
   skip: string[];
   made: number;
   cal?: string; // a shared calendar's id; none for the person's own
+  loc?: string;
+  note?: string;
   alarm?: number | null; // a reminder: minutes before it starts (an all-day one: before 9:00 that day); none without
 };
 export type Ann = { id: string; name: string; m: number; d: number; y: number; lunar: boolean; leap: boolean; color: string };
@@ -88,6 +92,8 @@ export function itemsIn(items: Item[], a: string, z: string): Entry[] {
       kind: it.kind,
       title: join({ tag: it.tag, name: it.name }),
       tag: it.tag,
+      loc: it.loc || "",
+      note: it.note || "",
       name: it.name || (it.tag ? "" : "(제목 없음)"),
       todo: it.kind == "todo",
       done: rec ? it.doneOn.includes(d) : it.done,

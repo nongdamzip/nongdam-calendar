@@ -288,6 +288,7 @@ export function norm(e: any, c: Cal): Entry | null {
     kind: o.todo ? "todo" : f > s ? "range" : "event",
     priv: /^(private|confidential)$/.test(e.visibility || ""),
     all, s, f, st, et, re: realEnd || f, link: e.htmlLink,
+    loc: e.location || "", note: c.hol ? "" : e.description || "",
     mid: e.recurringEventId || "", orig, recur: e.recurrence || [], rec: !!e.recurringEventId,
     colorId: e.colorId || "", hex: "",
     locked: !c.write || !!e.attendees?.length || (!!e.eventType && e.eventType !== "default"),

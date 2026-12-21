@@ -26,12 +26,14 @@ export type Saved = {
   defCal: { id: string; t: number };
   // reminders on Google's and the iPhone's events, by event id (a series by its id): minutes before, -1 for none
   alarms: Record<string, number>;
+  tagUse: Record<string, number>; // project tag -> when it was last put on something here, for the quick picks
+  weekMon: boolean; // the month starts its weeks on Monday
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {} };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false };
 let ready = false;
 const subs = new Set<() => void>();
 

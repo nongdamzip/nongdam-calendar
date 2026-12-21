@@ -21,9 +21,9 @@ export const longDay = (k: string) => `${+k.slice(5, 7)}월 ${+k.slice(8)}일 ${
 export const hm = (d: Date) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
 
 /** First day shown and number of weeks for the month that starts on `cur` (YYYY-MM-01). */
-export const gridRange = (cur: string): [string, number] => {
+export const gridRange = (cur: string, mon = false): [string, number] => {
   const a = D(cur);
-  const s = plus(cur, -a.getDay());
+  const s = plus(cur, -(mon ? (a.getDay() + 6) % 7 : a.getDay()));
   const last = key(new Date(a.getFullYear(), a.getMonth() + 1, 0));
   return [s, Math.ceil((span(s, last) + 1) / 7)];
 };

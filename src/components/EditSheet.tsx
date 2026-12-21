@@ -8,7 +8,7 @@ import { quick } from "../lib/quick";
 import { Cal, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
-import { useSaved } from "../lib/store";
+import { getSaved, save, useSaved } from "../lib/store";
 import { FONT, SW, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Bar, Btn, Field, Label, Seg, T, When } from "./ui";
@@ -20,7 +20,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
-  const { tags, shared, defCal } = useSaved();
+  const { tags, shared, defCal, tagUse } = useSaved();
   const write = cals.filter((c) => !c.hol && c.write);
   // the app's own places: the person's calendar and the shared ones they may change
   const mine = [["device", "내 캘린더"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
@@ -43,6 +43,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [bad, setBad] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loc, setLoc] = useState("");
+  const [note, setNote] = useState("");
+  const [timeFocus, setTimeFocus] = useState(false);
+  // beyond the basics, a part shows once it has something or is added from "항목 추가"
+  const [more, setMore] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   // a new event's or to-do's title that says when ("내일 3시 회의") sets the day and time, unless turned off
   const [qOff, setQOff] = useState("");
   const [arm, setArm] = useState(false);
@@ -61,13 +67,24 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     const dc = defCal && (local(defCal.id) || write.some((c) => c.id == defCal.id)) ? defCal.id : "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
     setQOff(""); setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
-    setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null);
+    // a new one starts at the next full hour and lasts an hour
+    const h = Math.min(23, new Date().getHours() + 1), hh = (n: number) => String(n % 24).padStart(2, "0") + ":00";
+    setSt(e?.st || hh(h)); setEt(e?.et || hh(h + 1)); setLoc(e?.loc || ""); setNote(e?.note || ""); setTimeFocus(false); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null);
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
     // from the to-do page: a to-do with no day
     if (!e && undated) { setKind("todo"); setS(""); setAll(true); setPriv(true); }
     const r = e?.rec ? newR() : parseR(e?.recur, e?.s || sel);
+    const m: string[] = [];
+    if (e ? e.tag : tag) m.push("tag");
+    if (e && (e.rec || r.f)) m.push("rep");
+    if (e && alarmOf(e) != null) m.push("alarm");
+    if (e?.loc) m.push("loc");
+    if (e?.note) m.push("note");
+    if (e && e.priv != (e.kind == "todo")) m.push("priv");
+    if (e && own(e)) m.push("color");
+    setMore(m); setAdding(false);
     setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
     if (e?.rec && !((e.hol && !e.ann) || e.locked))
       seriesOf(e).then((m) => {
@@ -93,7 +110,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
 
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
@@ -101,7 +118,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
     setBusy(true); setErr("");
-    try { await fn(); onSaved(z, src); onClose(); }
+    try {
+      await fn();
+      const g = tg.replace(/[\[\]]/g, "").trim();
+      if (g) save({ tagUse: { ...getSaved().tagUse, [g]: Date.now() } });
+      onSaved(z, src); onClose();
+    }
     catch (e: any) { setErr(e?.message == "keep" ? "이 반복 일정은 구글 캘린더에서 수정해 주세요." : why(e)); }
     finally { setBusy(false); }
   };
@@ -176,6 +198,20 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   };
   const dmax = an.lunar ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][an.m - 1];
 
+  // ---- parts behind "항목 추가" ----
+  const has = (k: string) => more.includes(k);
+  const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
+  const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
+  const extra = ([
+    ["tag", "프로젝트 태그", "", !isAnn], ["rep", "반복", "", showRep], ["alarm", "알림", "", !isAnn], ["loc", "장소", "", !isAnn && !isTodo],
+    ["note", "메모", "", !isAnn], ["priv", "비공개", "", !isAnn], ["color", "색", "", true], ["cal", "저장할 캘린더", calName, calOk],
+  ] as [string, string, string, boolean][]).filter(([k, , , ok]) => ok && !has(k));
+  const addPart = (k: string) => {
+    setMore((m) => [...m, k]); setAdding(false);
+    if (k == "alarm" && alarm == null) { setAlarm(isTodo || all ? 0 : 10); askAlarms(); }
+    if (k == "priv") setPriv(true);
+  };
+
   const box = { borderColor: t.red, borderWidth: 2 };
   return (
     <Modal visible={open} animationType="slide" presentationStyle={Platform.OS == "ios" ? "pageSheet" : undefined} onRequestClose={onClose}>
@@ -215,21 +251,23 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </>
               ) : (
                 <>
+                  {has("tag") && <>
                   <Label>프로젝트 태그</Label>
                   <Field value={tg} onChangeText={setTg} placeholder="선택" />
                   {Object.keys(tags).length > 0 && (
                     <Bar style={{ marginTop: 8 }}>
-                      {Object.keys(tags).map((g) => (
+                      {Object.keys(tags).sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0)).map((g) => (
                         <Pressable key={g} onPress={() => setTg(tg == g ? "" : g)} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", backgroundColor: back(g), borderBottomWidth: tg == g ? 4 : 0, borderColor: t.ink }}>
                           <T style={{ fontSize: 14 }}>{g}</T>
                         </Pressable>
                       ))}
                     </Bar>
                   )}
+                  </>}
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Label>{kind == "range" ? "시작일" : "날짜"}</Label>
-                      {isTodo && !s ? <Btn label="날짜 정하기" kind="line" onPress={() => setS(sel)} /> : <When label="날짜" mode="date" value={s} bad={bad == "start"} onChange={(v) => { setS(v); setBad(""); if (kind == "range" && f <= v) setF(plus(v, 1)); }} />}
+                      {isTodo && !s ? <Btn label="날짜 정하기" kind="line" onPress={() => setS(sel)} /> : <When label="날짜" mode="date" value={s} bad={bad == "start"} onChange={(v) => { setS(v); setBad(""); if (kind == "range") setF(s && f > s ? plus(f, span(s, v)) : plus(v, 1)); }} />}
                     </View>
                     {kind == "range" && (
                       <View style={{ flex: 1 }}>
@@ -239,14 +277,25 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     )}
                   </View>
                   {isTodo && !!s && !x?.rec && <Btn label="날짜 없이 두기" onPress={() => { setS(""); setR(newR()); }} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue, fontSize: 14 }} />}
-                  {!isTodo && <Check label="종일" value={all} set={setAll} />}
+                  {!isTodo && <Check label="종일" value={all} set={(v) => { setAll(v); setTimeFocus(!v); }} />}
                   {!isTodo && !all && (
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={moveStart} /></View>
+                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={moveStart} focus={timeFocus} /></View>
                       <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} onChange={setEt} /></View>
                     </View>
                   )}
-                  {showRep && (
+                  {!isTodo && has("loc") && (
+                    <>
+                      <Label>장소</Label>
+                      <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                        <Field style={{ flex: 1 }} value={loc} onChangeText={setLoc} placeholder="선택" accessibilityLabel="장소" />
+                        {!!loc.trim() && <Btn label="지도" kind="line" onPress={() => openMap(loc.trim())} style={{ minHeight: 46 }} textStyle={{ fontSize: 14 }} />}
+                      </View>
+                    </>
+                  )}
+                  {has("note") && <Label>메모</Label>}
+                  {has("note") && <Field value={note} onChangeText={setNote} placeholder="선택" multiline accessibilityLabel="메모" style={{ height: undefined, minHeight: 80, paddingTop: 12, paddingBottom: 12, textAlignVertical: "top" }} />}
+                  {showRep && has("rep") && (
                     <>
                       <Label>반복</Label>
                       <Seg items={[...(R.f == "KEEP" || R0 == "KEEP" ? [["KEEP", "그대로"]] : []), ["", "안 함"], ["DAILY", "매일"], ["WEEKLY", "매주"], ["MONTHLY", "매월"], ["YEARLY", "매년"]] as [Rule["f"], string][]}
@@ -282,24 +331,24 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       {!!rsum() && <T style={{ fontSize: 14, color: t.sub, marginTop: 10, lineHeight: 20 }}>{rsum()}</T>}
                     </>
                   )}
-                  <Check label="알림" value={alarm != null} set={(v) => { setAlarm(v ? (isTodo || all ? 0 : 10) : null); if (v) askAlarms(); }} />
-                  {alarm != null && (
+                  {has("alarm") && <Check label="알림" value={alarm != null} set={(v) => { setAlarm(v ? (isTodo || all ? 0 : 10) : null); if (v) askAlarms(); }} />}
+                  {has("alarm") && alarm != null && (
                     <>
                       <Seg items={(isTodo || all ? ALL_DAY : TIMED) as [number, string][]} on={(v) => alarm == v} pick={setAlarm} />
                       {!(isTodo || all ? ALL_DAY : TIMED).some(([v]) => v == alarm) && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>{alarmText(alarm, isTodo || all)}</T>}
                       {Platform.OS == "web" && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>알림은 아이폰 앱에서 울려요.</T>}
                     </>
                   )}
-                  <Check label="비공개" value={priv} set={setPriv} />
+                  {has("priv") && <Check label="비공개" value={priv} set={setPriv} />}
                 </>
               )}
-              <Label>색</Label>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {has("color") && <Label>색</Label>}
+              {has("color") && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
                 {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
-              </View>
+              </View>}
               {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>기간 일정은 앱에만 저장됩니다.</T>}
-              {!isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google") && (
+              {calOk && has("cal") && (
                 <>
                   <Label>저장할 캘린더</Label>
                   <View style={{ gap: 6 }}>
@@ -314,6 +363,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </>
               )}
               {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 앱에 저장되고 {x.cal.startsWith("ios:") ? "애플" : "구글"} 캘린더에서는 지워져요.</T>}
+              {extra.length > 0 && (
+                <Pressable onPress={() => setAdding(true)} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, marginTop: 18, borderTopWidth: 1, borderColor: t.hair }}>
+                  <T style={{ fontSize: 20, color: t.sub, lineHeight: 22 }}>⊕</T>
+                  <T style={{ fontSize: 16, color: t.sub }}>항목 추가</T>
+                </Pressable>
+              )}
             </>
           )}
           {x?.link?.startsWith("https://") && <Btn label="구글 캘린더에서 열기" onPress={() => Linking.openURL(x.link!)} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue }} />}
@@ -328,6 +383,20 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
             {!ro && <Btn kind="solid" label={busy ? "처리 중…" : "저장"} onPress={submit} disabled={busy} style={{ minWidth: 76 }} />}
           </View>
         </View>
+        {adding && (
+          <Pressable onPress={() => setAdding(false)} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,.35)", justifyContent: "flex-end" }}>
+            <Pressable style={{ backgroundColor: t.bg, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12 + ins.bottom }}>
+              <T style={{ fontSize: 14, color: t.sub, marginBottom: 6 }}>항목 추가</T>
+              {extra.map(([k, l, sub]) => (
+                <Pressable key={k} onPress={() => addPart(k)} style={{ flexDirection: "row", alignItems: "center", minHeight: 52, borderTopWidth: 1, borderColor: t.hair }}>
+                  <T style={{ fontSize: 17, flex: 1 }}>{l}</T>
+                  {!!sub && <T style={{ fontSize: 14, color: t.sub }}>{sub}</T>}
+                </Pressable>
+              ))}
+              <Btn label="취소" onPress={() => setAdding(false)} style={{ borderTopWidth: 1, borderColor: t.hair }} textStyle={{ color: t.sub }} />
+            </Pressable>
+          </Pressable>
+        )}
       </KeyboardAvoidingView>
       <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => setAsk(null)}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", alignItems: "center", justifyContent: "center" }} onPress={() => setAsk(null)}>
@@ -349,6 +418,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
       </Modal>
     </Modal>
   );
+}
+
+/** the phone's map app (or Google Maps on the web) at a place */
+function openMap(q: string) {
+  const e = encodeURIComponent(q);
+  Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
 const sw = { width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const };

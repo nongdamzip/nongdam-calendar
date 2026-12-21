@@ -149,8 +149,9 @@ function Home() {
   const load = useCallback(async (c0: string, all = cals) => {
     const list = G.usable(all);
     if (!list.length) return;
+    // from the Sunday before the month, a week more than it shows: right whichever day the weeks start on
     const my = ++turn.current, [s, n] = gridRange(c0);
-    const out = await Promise.allSettled(list.map((c) => G.listEvents(c, s, plus(s, n * 7))));
+    const out = await Promise.allSettled(list.map((c) => G.listEvents(c, s, plus(s, n * 7 + 7))));
     if (my != turn.current) return;
     const bad = out.find((r) => r.status == "rejected") as PromiseRejectedResult | undefined;
     setCache((old) => ({ ...old, [c0]: out.flatMap((r, i) => (r.status == "fulfilled" ? r.value : (old[c0] || []).filter((e) => e.cal == list[i].id))) }));
@@ -258,7 +259,7 @@ function Home() {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
   }, [sources, saved.only]);
-  const [gs, gn] = gridRange(cur);
+  const [gs, gn] = gridRange(cur, saved.weekMon);
   const live = useMemo(() => {
     const z = plus(gs, gn * 7 - 1);
     return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
@@ -361,6 +362,7 @@ function Home() {
   // while an entry is dragged the picked day (and its list, where the drag began) stays
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); if (!dragRef.current) setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
   const goRef = useRef(go); goRef.current = go;
+  const goToday = () => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); setTodos(false); closeSearch(); };
   // the month slides out and the next one slides in
   const slideX = useRef(new Animated.Value(0)).current, fade = useRef(new Animated.Value(1)).current;
   const slideRef = useRef(false);
@@ -533,11 +535,12 @@ function Home() {
       <ScrollView ref={scroll} scrollEnabled={!drag} onScroll={(v) => (scrollY.current = v.nativeEvent.contentOffset.y)} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
         {/* the month name, a rule, the year */}
-        <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
+        {/* the month's name: pressed, back to today */}
+        <Pressable onPress={goToday} accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} accessibilityHint="누르면 오늘로 돌아가요" style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
           <View style={{ flex: 1, height: Math.max(3, width * 0.006), backgroundColor: t.ink }} />
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, paddingRight: big * 0.07, marginRight: -big * 0.05 }}>{"’" + String(y).slice(2)}</T>
-        </View>
+        </Pressable>
         {searching ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, minHeight: 48 }}>
             <Mag color={t.sub} />
@@ -552,7 +555,7 @@ function Home() {
             <Btn label="‹ 달력" onPress={() => { setTodos(false); setDoneTab(false); setPick(null); }} textStyle={{ fontSize: 16 }} />
           ) : (<>
             <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
-            <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
+            <Btn label="오늘" onPress={goToday} />
             <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           </>)}
           <View style={{ flex: 1 }} />
@@ -663,10 +666,10 @@ function Home() {
         )}
 
         <View style={{ flexDirection: "row", marginHorizontal: 12, marginBottom: 6 }}>
-          {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d, i) => (
+          {(saved.weekMon ? ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]).map((d) => (
             <View key={d} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 3 }}>
               <View style={{ flex: 1, height: 1, backgroundColor: t.ink }} />
-              <T style={{ fontSize: 13, letterSpacing: -0.4, paddingHorizontal: i % 6 ? 0 : 4, backgroundColor: i % 6 ? "transparent" : t.oval, borderRadius: 10 }}>{d}</T>
+              <T style={{ fontSize: 13, letterSpacing: -0.4, paddingHorizontal: d == "SUN" || d == "SAT" ? 4 : 0, backgroundColor: d == "SUN" || d == "SAT" ? t.oval : "transparent", borderRadius: 10 }}>{d}</T>
               <View style={{ flex: 1, height: 1, backgroundColor: t.ink }} />
             </View>
           ))}
@@ -1024,6 +1027,8 @@ function Home() {
               </>
             );
           })()}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 시작 요일</T>
+          <Seg items={[[0, "일요일"], [1, "월요일"]]} on={(v) => !!v == !!saved.weekMon} pick={(v) => save({ weekMon: !!v })} />
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>외부 캘린더</T>
           <Btn kind="line" label="외부 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setExt({ open: true, msg: "" }); }} />
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>생일·기념일</T>

@@ -50,13 +50,13 @@ export const Field = ({ bad, style, ...p }: React.ComponentProps<typeof TextInpu
 };
 
 /** a date or a time; the phone's own picker opens on tap */
-export function When({ mode, value, onChange, bad, label }: { mode: "date" | "time"; value: string; onChange: (v: string) => void; bad?: boolean; label: string }) {
+export function When({ mode, value, onChange, bad, label, focus }: { mode: "date" | "time"; value: string; onChange: (v: string) => void; bad?: boolean; label: string; focus?: boolean }) {
   const t = useTheme();
   const d = mode == "date" ? (value ? D(value) : new Date()) : new Date(`2000-01-01T${value || "10:00"}:00`);
   const set = (x?: Date) => x && onChange(mode == "date" ? key(x) : hm(x));
   const shown = mode == "date" ? (value ? `${value.slice(0, 4)}. ${longDay(value)}` : "날짜 없음") : value;
   if (Platform.OS == "web")
-    return <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={mode == "date" ? "2026-12-31" : "10:00"} />;
+    return <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} autoFocus={focus} selectTextOnFocus placeholder={mode == "date" ? "2026-12-31" : "10:00"} />;
   if (Platform.OS == "ios")
     return (
       <View style={[st.when, { backgroundColor: t.soft, borderColor: bad ? t.red : t.line, alignItems: "flex-start", justifyContent: "center" }]}>
