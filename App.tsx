@@ -472,7 +472,6 @@ function Home() {
             })}
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
-            <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
             <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, code: false, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
           </ScrollView>
         </View>
@@ -709,6 +708,8 @@ function Home() {
               </>
             );
           })()}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>생일·기념일</T>
+          <Btn kind="line" label="한꺼번에 넣기" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setImp({ open: true, text: "", msg: "" }); }} />
           {SP.shareReady() && <>
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>위젯</T>
           <Btn kind="line" label="위젯 코드" style={{ alignSelf: "flex-start" }} onPress={() => setWid({ ...wid, code: true, arm: false, msg: "" })} />
