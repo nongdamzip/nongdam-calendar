@@ -538,14 +538,14 @@ function Home() {
         ) : (
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
           {todos ? (
-            <Btn label="‹ 달력" onPress={() => setTodos(false)} textStyle={{ fontSize: 16 }} />
+            <Btn label="‹ 달력" onPress={() => { setTodos(false); setDoneTab(false); setPick(null); }} textStyle={{ fontSize: 16 }} />
           ) : (<>
             <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
             <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
             <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           </>)}
           <View style={{ flex: 1 }} />
-          <Pressable onPress={() => setTodos(!todos)} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel={todoLeft ? `할일 ${todoLeft}개` : "할일"}
+          <Pressable onPress={() => { setTodos(!todos); setDoneTab(false); setPick(null); }} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel={todoLeft ? `할일 ${todoLeft}개` : "할일"}
             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Tick color={t.ink} bg={t.bg} on={todos} />
             {todoLeft > 0 && (
@@ -582,7 +582,6 @@ function Home() {
           </View>
         ) : todos ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 4, minHeight: 500 }}>
-            <Seg style={{ marginTop: 8 }} items={[[0, todoLeft ? `남은 할일 ${todoLeft}` : "남은 할일"], [1, doneList.length ? `완료됨 ${doneList.length}` : "완료됨"]]} on={(v) => !!v == doneTab} pick={(v) => { setDoneTab(!!v); setPick(null); setWipe({ arm: "", busy: false }); }} />
             {tag && <T style={{ fontSize: 13, color: t.sub, marginTop: 8 }}>{`${tag} 태그만 보는 중`}</T>}
             {!doneTab ? (<>
               {todoList.map((e, i) => {
@@ -598,7 +597,13 @@ function Home() {
               })}
               {!todoList.length && <T style={{ color: t.sub, paddingVertical: 24, fontSize: 15 }}>남은 할일이 없어요.</T>}
               {todoList.length > 0 && <T style={{ fontSize: 12, color: t.sub, marginTop: 14, lineHeight: 18 }}>오른쪽으로 밀면 완료, 왼쪽으로 밀면 삭제할 수 있어요.</T>}
+              {/* what is done stays out of the way: one quiet line at the end */}
+              {doneList.length > 0 && <Btn label={`완료된 할일 ${doneList.length}개 ›`} onPress={() => { setDoneTab(true); setPick(null); setWipe({ arm: "", busy: false }); }} style={{ alignSelf: "flex-start", marginTop: 18, paddingHorizontal: 0 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             </>) : (<>
+              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8 }}>
+                <T style={{ flex: 1, fontSize: 22, letterSpacing: -0.8 }}>완료된 할일</T>
+                <Btn label="닫기" onPress={() => { setDoneTab(false); setPick(null); setWipe({ arm: "", busy: false }); }} textStyle={{ fontSize: 14, color: t.sub }} />
+              </View>
               {doneList.length > 0 && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 10, flexWrap: "wrap" }}>
                   {pick ? (<>
