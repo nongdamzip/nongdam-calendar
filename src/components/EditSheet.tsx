@@ -11,12 +11,12 @@ import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } 
 import { getSaved, save, useSaved } from "../lib/store";
 import { FONT, SW, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
-import { Bar, Btn, Field, Label, Seg, T, When } from "./ui";
+import { Btn, Field, Label, Seg, T, When } from "./ui";
 
 const HINT: Record<Kind, string> = { ann: "기념일 이름", range: "기간 일정 이름", todo: "할일 이름", event: "일정 이름" };
 type Ask = { title: string; opts: Partial<Record<Scope, string>>; run: (w: Scope) => Promise<void> } | null;
 
-export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undated, fresh }: { open: boolean; entry: Entry | null; sel: string; undated?: boolean; fresh?: Set<string>; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {
+export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undated }: { open: boolean; entry: Entry | null; sel: string; undated?: boolean; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
@@ -51,8 +51,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [adding, setAdding] = useState(false);
   // the color and calendar pills under the title open their pickers in place
   const [pop, setPop] = useState<"" | "color" | "cal">("");
-  // projects with nothing lately or ahead wait behind one chip
-  const [old, setOld] = useState(false);
+  // project tags are not listed (a client may be watching): typing shows the ones that match
+  const [tagTyped, setTagTyped] = useState(false);
   // a new event's or to-do's title that says when ("내일 3시 회의") sets the day and time, unless turned off
   const [qOff, setQOff] = useState("");
   const [arm, setArm] = useState(false);
@@ -88,7 +88,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (e?.note) m.push("note");
     if (e && e.priv != (e.kind == "todo")) m.push("priv");
     if (e && own(e)) m.push("color");
-    setMore(m); setAdding(false); setPop(""); setOld(false);
+    setMore(m); setAdding(false); setPop(""); setTagTyped(false);
     setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
     if (e?.rec && !((e.hol && !e.ann) || e.locked))
       seriesOf(e).then((m) => {
@@ -204,10 +204,11 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
 
   // ---- parts behind "항목 추가" ----
   const has = (k: string) => more.includes(k);
-  const tagAll = Object.keys(tags).sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0));
-  const isFresh = (g: string) => !fresh || fresh.has(g) || g == tg || g == x?.tag;
-  const tagOld = tagAll.filter((g) => !isFresh(g));
-  const tagRow = [...tagAll.filter(isFresh), ...(old ? tagOld : [])];
+  const tq = tg.replace(/[\[\]]/g, "").trim().toLowerCase();
+  const tagHits = !tagTyped || !tq ? [] : Object.keys(tags)
+    .filter((g) => g.toLowerCase().includes(tq) && g.toLowerCase() != tq)
+    .sort((p, q) => +q.toLowerCase().startsWith(tq) - +p.toLowerCase().startsWith(tq) || (tagUse?.[q] || 0) - (tagUse?.[p] || 0))
+    .slice(0, 6);
   const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
   const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
@@ -301,20 +302,17 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     </View>
                   )}
                   <Label>프로젝트 태그</Label>
-                  <Field value={tg} onChangeText={setTg} placeholder="선택" />
-                  {Object.keys(tags).length > 0 && (
-                    <Bar style={{ marginTop: 8 }}>
-                      {tagRow.map((g) => (
-                        <Pressable key={g} onPress={() => setTg(tg == g ? "" : g)} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", backgroundColor: back(g), borderBottomWidth: tg == g ? 4 : 0, borderColor: t.ink }}>
-                          <T style={{ fontSize: 14 }}>{g}</T>
+                  <Field value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
+                  {tagHits.length > 0 && (
+                    <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: t.line }}>
+                      {tagHits.map((g, i) => (
+                        <Pressable key={g} onPress={() => { setTg(g); setTagTyped(false); }} accessibilityRole="button"
+                          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderColor: t.hair }}>
+                          <View style={{ width: 12, height: 12, backgroundColor: back(g) }} />
+                          <T style={{ fontSize: 15, flex: 1 }} numberOfLines={1}>{g}</T>
                         </Pressable>
                       ))}
-                      {tagOld.length > 0 && (
-                        <Pressable onPress={() => setOld(!old)} accessibilityRole="button" accessibilityState={{ expanded: old }} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderWidth: 1, borderColor: t.line }}>
-                          <T style={{ fontSize: 14, color: t.sub }}>{old ? "지난 프로젝트 접기" : `지난 프로젝트 ${tagOld.length}개 ›`}</T>
-                        </Pressable>
-                      )}
-                    </Bar>
+                    </View>
                   )}
                   {!isTodo && has("loc") && (
                     <>

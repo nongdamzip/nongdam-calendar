@@ -264,14 +264,6 @@ function Home() {
     const z = plus(gs, gn * 7 - 1);
     return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
   }, [cache, cur, saved.items, saved.anns, saved.shared, picked]);
-  // projects in use: something in the last three months or ahead, repeating, a to-do with no day, or picked lately
-  const freshTags = useMemo(() => {
-    const from = plus(today(), -90), out = new Set<string>(), ms = Date.now() - 90 * 864e5;
-    for (const it of saved.items) if (it.tag && (!it.s || it.rep || (it.f || it.s) >= from)) out.add(it.tag);
-    for (const es of Object.values(cache)) for (const e of es) if (e.tag && (e.f || e.s) >= from) out.add(e.tag);
-    for (const [g, t] of Object.entries(saved.tagUse)) if (t >= ms) out.add(g);
-    return out;
-  }, [saved.items, cache, saved.tagUse]);
   const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
   // the to-do page, like a reminders list: what is late, then by day, then what has no day; a repeating one by its next day
   // which list: what is left, or what is done (and, there, the lines picked for deleting)
@@ -1171,9 +1163,9 @@ function Home() {
           </ScrollView>
           <Fab label="이 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
         </View>
-        <EditSheet open={edit.open && dayOpen} entry={edit.entry} sel={sel} tag={tag} fresh={freshTags} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
+        <EditSheet open={edit.open && dayOpen} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
       </Modal>
-      <EditSheet open={edit.open && !dayOpen} undated={edit.undated} entry={edit.entry} sel={sel} tag={tag} fresh={freshTags} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
+      <EditSheet open={edit.open && !dayOpen} undated={edit.undated} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
 
       {/* sharing one project */}
       <Modal visible={share.open} transparent animationType="fade" onRequestClose={() => setShare({ ...share, open: false })}>
