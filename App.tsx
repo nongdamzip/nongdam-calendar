@@ -683,7 +683,7 @@ function Home() {
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>생일·기념일 한꺼번에 넣기</T>
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"한 줄에 하나씩 붙여넣어줘. 이미 있는 건 건너뛰어.\n12/23 최민진 생일\n12/29 박예송 생일 1992   ← 태어난 해\n음 8/15 할머니 생신   ← 음력 (윤달은 음윤)"}</T>
           {CT.contactsAvailable() && (
-            <Btn kind="line" label="폰 연락처에서 생일 불러오기" style={{ alignSelf: "flex-start" }} onPress={async () => {
+            <Btn kind="line" label="폰 연락처에서 생일·기념일 불러오기" style={{ alignSelf: "flex-start" }} onPress={async () => {
               if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처를 볼 수 없어. 설정 > NongdamTime > 연락처를 켜줘." }));
               const n = await CT.syncContacts();
               if (n > 0) { reveal("days"); SP.syncSoon(); }
