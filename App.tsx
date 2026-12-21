@@ -25,11 +25,6 @@ import * as SP from "./src/lib/share";
 import { readAnns, vcardLines } from "./src/lib/importAnns";
 import * as CT from "./src/lib/contacts";
 
-// the search field's height: the page starts scrolled past it
-const SEARCH_H = 56;
-// with a mouse (a computer's browser) the field comes down from the top when the pointer goes there
-const MOUSE = Platform.OS == "web" && typeof matchMedia == "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
-const SH = MOUSE ? 0 : SEARCH_H;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -64,7 +59,7 @@ const ROLE: Record<string, string> = { owner: "소유자", edit: "편집", view:
 function Home() {
   const t = useTheme();
   const ins = useSafeAreaInsets();
-  const { width, height: winH } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const back = useBack();
   const saved = useSaved();
   const [now, setNow] = useState(today());
@@ -271,22 +266,9 @@ function Home() {
     return () => clearTimeout(h);
   }, [q, cals, saved.items, saved.anns]);
   // the search field starts hidden above the top
-  const hideSearch = () => (scroll.current as any)?.scrollTo?.({ y: SH, animated: false });
-  const [peek, setPeek] = useState(false), [focus, setFocus] = useState(false);
-  useEffect(() => {
-    if (!MOUSE) return;
-    const mv = (e: MouseEvent) => { if (e.clientY < 70) setPeek(true); else if (e.clientY > 150) setPeek(false); };
-    document.addEventListener("mousemove", mv);
-    return () => document.removeEventListener("mousemove", mv);
-  }, []);
-  const hid = useRef(Date.now());
-  const searchRow = (
-    <View style={{ height: SEARCH_H, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: MOUSE ? 0 : 8 }}>
-      <TextInput value={q} onChangeText={setQ} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} placeholder="검색 (이름·태그)" placeholderTextColor={t.sub} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel="검색"
-        style={{ flex: 1, height: 40, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
-      {!!q && <Btn label="취소" onPress={() => { setQ(""); setFocus(false); hideSearch(); }} textStyle={{ fontSize: 14 }} />}
-    </View>
-  ); // while the page is still taking shape, keep the field hidden
+  // search: the ‹ 오늘 › row turns into the field
+  const [searching, setSearching] = useState(false);
+  const closeSearch = () => { setQ(""); setSearching(false); }; // while the page is still taking shape, keep the field hidden
   // reminders: planned again a moment after anything changes, and each time the app comes back
   useEffect(() => {
     if (Platform.OS == "web") return;
@@ -439,14 +421,39 @@ function Home() {
           </View>
         </View>
       )}
-      {MOUSE && (peek || focus || !!q) && (
-        <View style={{ position: "absolute", zIndex: 10, top: 0, left: 0, right: 0, backgroundColor: t.bg, borderBottomWidth: 1, borderColor: t.line }}>{searchRow}</View>
-      )}
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom, minHeight: winH + SH }} keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => { if (!MOUSE && Platform.OS != "ios" && Date.now() - hid.current < 2000) hideSearch(); }}
-        contentOffset={Platform.OS == "ios" ? { x: 0, y: SEARCH_H } : undefined}
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom }} keyboardShouldPersistTaps="handled"
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
-        {MOUSE ? <View style={{ height: q ? SEARCH_H + 8 : 0 }} /> : searchRow}
+        {/* the month name, a rule, the year */}
+        <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
+          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
+          <View style={{ flex: 1, height: Math.max(3, width * 0.006), backgroundColor: t.ink }} />
+          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, paddingRight: big * 0.07, marginRight: -big * 0.05 }}>{"’" + String(y).slice(2)}</T>
+        </View>
+        {searching ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, minHeight: 48 }}>
+            <Mag color={t.sub} />
+            <TextInput value={q} onChangeText={setQ} autoFocus placeholder="이름·태그로 검색" placeholderTextColor={t.sub} returnKeyType="search" autoCorrect={false} autoCapitalize="none" accessibilityLabel="검색"
+              onKeyPress={(e: any) => e.nativeEvent?.key == "Escape" && closeSearch()}
+              style={{ flex: 1, height: 40, fontSize: 16, color: t.ink, borderBottomWidth: 1, borderColor: t.ink, paddingHorizontal: 2, fontFamily: FONT.reg, outlineStyle: "none" } as any} />
+            <Btn label="닫기" onPress={closeSearch} textStyle={{ fontSize: 14 }} />
+          </View>
+        ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
+          <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
+          <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setSearching(true)} accessibilityRole="button" accessibilityLabel="검색" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Mag color={t.ink} />
+          </Pressable>
+          {/* the app's account: its id, or a way to log in (other calendars are connected from the settings) */}
+          {SP.shareReady() && acct.ready && (acct.me ? (
+            <Btn label={acct.me} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, color: t.sub, fontFamily: FONT.mono }} />
+          ) : (
+            <Btn label="로그인" kind="line" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
+          ))}
+        </View>
+        )}
         {q.trim() ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 8, minHeight: 600 }}>
             {found.busy && <T style={{ color: t.sub, fontSize: 14, paddingVertical: 8 }}>찾는 중…</T>}
@@ -454,7 +461,7 @@ function Home() {
             {found.list.map((e, i) => (
               <View key={e.src + e.cal + e.id}>
                 {e.s != found.list[i - 1]?.s && (
-                  <Pressable onPress={() => { setSel(e.s); setCur(e.s.slice(0, 7) + "-01"); setQ(""); hideSearch(); }} accessibilityRole="button" style={{ paddingTop: 14, paddingBottom: 2 }}>
+                  <Pressable onPress={() => { setSel(e.s); setCur(e.s.slice(0, 7) + "-01"); closeSearch(); }} accessibilityRole="button" style={{ paddingTop: 14, paddingBottom: 2 }}>
                     <T style={{ fontSize: 13, color: t.sub, fontFamily: FONT.semi }}>{e.s ? `${e.s.slice(0, 4)}년 ${longDay(e.s)}` : "날짜 없는 할일"}</T>
                   </Pressable>
                 )}
@@ -463,24 +470,6 @@ function Home() {
             ))}
           </View>
         ) : (<>
-        {/* the month name, a rule, the year */}
-        <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
-          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
-          <View style={{ flex: 1, height: Math.max(3, width * 0.006), backgroundColor: t.ink }} />
-          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, paddingRight: big * 0.07, marginRight: -big * 0.05 }}>{"’" + String(y).slice(2)}</T>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
-          <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
-          <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
-          <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
-          <View style={{ flex: 1 }} />
-          {/* the app's account: its id, or a way to log in (other calendars are connected from the settings) */}
-          {SP.shareReady() && acct.ready && (acct.me ? (
-            <Btn label={acct.me} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, color: t.sub, fontFamily: FONT.mono }} />
-          ) : (
-            <Btn label="로그인" kind="line" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
-          ))}
-        </View>
         {tagList.length > 0 && (
           <Bar style={{ marginHorizontal: 12, marginVertical: 8 }}>
             {[["", "전체"], ...tagList.map((g) => [g, g])].map(([g, l]) => {
@@ -1031,4 +1020,12 @@ function Note({ t, children, retry }: { t: ReturnType<typeof useTheme>; children
   );
 }
 
-
+/** a magnifier, drawn: a ring and a handle */
+function Mag({ color }: { color: string }) {
+  return (
+    <View style={{ width: 20, height: 20 }}>
+      <View style={{ position: "absolute", left: 1, top: 1, width: 13, height: 13, borderRadius: 7, borderWidth: 1.6, borderColor: color }} />
+      <View style={{ position: "absolute", left: 12.5, top: 14, width: 7, height: 1.8, backgroundColor: color, transform: [{ rotate: "45deg" }] }} />
+    </View>
+  );
+}
