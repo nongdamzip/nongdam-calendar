@@ -244,17 +244,16 @@ struct MonthView: View {
         let (x, gap, from, to) = p, span = CGFloat(to - from + 1), c = lineInk(x, slots), pad = CGFloat(gap) * cw
         HStack(spacing: 3) {
           if x.start >= a {
-            Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1)
-              .fixedSize().frame(maxWidth: max(0, span * cw - 26), alignment: .leading).clipped().layoutPriority(1)
+            Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1).layoutPriority(1)
           }
           if x.end <= z {
             ZStack(alignment: .trailing) {
               Rectangle().fill(c).frame(height: 1.5)
               Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 6, y: 4.5)); p.addLine(to: CGPoint(x: 0, y: 9)) }
                 .stroke(c, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).frame(width: 6, height: 9)
-            }.frame(height: 10)
+            }.frame(minWidth: 12).frame(height: 10)
           } else {
-            Rectangle().fill(c).frame(height: 1.5)
+            Rectangle().fill(c).frame(minWidth: 12).frame(height: 1.5)
           }
         }
         .padding(.leading, pad + 2).padding(.trailing, 2)
