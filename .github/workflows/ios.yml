@@ -51,7 +51,7 @@ jobs:
           cat > first.exp <<'X'
           set timeout 2400
           log_user 1
-          spawn npx eas-cli@latest build --platform ios --profile production --wait
+          spawn env -u CI -u GITHUB_ACTIONS -u CONTINUOUS_INTEGRATION npx eas-cli@latest build --platform ios --profile production --wait
           expect {
             -re {\(Y/n\)} { send "y\r"; exp_continue }
             -re {\(y/N\)} { send "\r"; exp_continue }
