@@ -39,6 +39,25 @@ jobs:
         env:
           P8: ${{ secrets.ASC_KEY_P8 }}
       - run: npx eas-cli@latest whoami
+      - name: Check the App Store Connect key (prints only its shape and Apple's answers)
+        run: |
+          node -e '
+            const fs = require("fs"), c = require("crypto"), e = process.env;
+            const pem = fs.readFileSync(e.EXPO_ASC_API_KEY_PATH, "utf8");
+            const ln = pem.trim().split(/\r?\n/);
+            console.log("key file:", ln.length, "lines; first:", ln[0], "; last:", ln[ln.length - 1]);
+            console.log("key id length:", (e.EXPO_ASC_KEY_ID || "").trim().length, "; issuer length:", (e.EXPO_ASC_ISSUER_ID || "").trim().length);
+            const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+            const h = b({ alg: "ES256", kid: e.EXPO_ASC_KEY_ID.trim(), typ: "JWT" });
+            const n = Math.floor(Date.now() / 1000);
+            const p = b({ iss: e.EXPO_ASC_ISSUER_ID.trim(), iat: n, exp: n + 600, aud: "appstoreconnect-v1" });
+            const sig = c.sign("sha256", Buffer.from(h + "." + p), { key: pem, dsaEncoding: "ieee-p1363" }).toString("base64url");
+            const t = h + "." + p + "." + sig;
+            (async () => { for (const u of ["apps?limit=1", "bundleIds?limit=1", "certificates?limit=1"]) {
+              const r = await fetch("https://api.appstoreconnect.apple.com/v1/" + u, { headers: { Authorization: "Bearer " + t } });
+              const j = await r.json().catch(() => ({}));
+              console.log(u, r.status, (j.errors || []).map((x) => x.code + ": " + x.detail).join(" | "));
+            } })();' || true
       - name: Build
         if: ${{ !inputs.first }}
         run: npx eas-cli@latest build --platform ios --profile production --non-interactive --wait
