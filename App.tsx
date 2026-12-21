@@ -84,6 +84,8 @@ function Home() {
   dragRef.current = drag;
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
+  // this month's projects, to pick which to see
+  const [projOpen, setProjOpen] = useState(false);
   const [pull, setPull] = useState(0);
   // search: a field just above the month, out of sight until the page is pulled down a little
   const [q, setQ] = useState("");
@@ -563,6 +565,15 @@ function Home() {
             <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           </>)}
           <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setProjOpen(true)} accessibilityRole="button" accessibilityLabel={tagSel.length ? `프로젝트 ${tagSel.length}개 고름` : "프로젝트"}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <TagIcon color={t.ink} />
+            {tagSel.length > 0 && (
+              <View style={{ position: "absolute", top: 5, right: 2, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: t.sunc, alignItems: "center", justifyContent: "center" }}>
+                <T style={{ fontSize: 10, lineHeight: 12, fontFamily: FONT.bold, color: "#1d1d1b" }}>{tagSel.length}</T>
+              </View>
+            )}
+          </Pressable>
           <Pressable onPress={() => { setTodos(!todos); setDoneTab(false); setPick(null); }} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel={todoLeft ? `할일 ${todoLeft}개` : "할일"}
             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Tick color={t.ink} bg={t.bg} on={todos} />
@@ -575,35 +586,7 @@ function Home() {
           <Pressable onPress={() => setSearching(true)} accessibilityRole="button" accessibilityLabel="검색" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Mag color={t.ink} />
           </Pressable>
-          {/* the app's account: its id, or a way to log in (other calendars are connected from the settings) */}
-          {SP.shareReady() && acct.ready && (acct.me ? (
-            <Btn label={acct.me} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, color: t.sub, fontFamily: FONT.mono }} />
-          ) : (
-            <Btn label="로그인" kind="line" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
-          ))}
         </View>
-        )}
-        {searching && !q.trim() && (
-          <View style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <T style={{ flex: 1, fontSize: 13, color: t.sub, fontFamily: FONT.semi }}>이번 달 프로젝트</T>
-              {tagSel.length > 0 && <Btn label="모두 해제" onPress={() => setTagSel([])} textStyle={{ fontSize: 13, color: t.sub }} />}
-            </View>
-            {!tagList.length && <T style={{ fontSize: 14, color: t.sub, paddingVertical: 10 }}>이번 달에는 프로젝트가 없어요.</T>}
-            {tagList.map((g) => {
-              const on = tagSel.includes(g);
-              return (
-                <Pressable key={g} onPress={() => flipTag(g)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, borderTopWidth: 1, borderColor: t.hair }}>
-                  <View style={{ width: 14, height: 14, backgroundColor: back(g, cur.slice(0, 7) + "-31") }} />
-                  <T style={{ flex: 1, fontSize: 16, fontFamily: on ? FONT.semi : FONT.reg }}>{g}</T>
-                  <View style={{ width: 20, height: 20, borderWidth: 1.5, borderColor: t.ink, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
-                    {on && <T style={{ fontSize: 12, lineHeight: 14, color: t.bg }}>✓</T>}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
         )}
         {q.trim() ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 8, minHeight: 600 }}>
@@ -758,6 +741,34 @@ function Home() {
             {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 로그인 후 쓸 수 있어요." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, code: false, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* this month's projects: pick one or several to see only them */}
+      <Modal visible={projOpen} transparent animationType="slide" onRequestClose={() => setProjOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.35)" }} onPress={() => setProjOpen(false)} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "75%", backgroundColor: t.bg, paddingBottom: ins.bottom + 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 14 }}>
+            <T style={{ flex: 1, fontSize: 22, letterSpacing: -0.8 }}>이번 달 프로젝트</T>
+            {tagSel.length > 0 && <Btn label="모두 해제" onPress={() => setTagSel([])} textStyle={{ fontSize: 13, color: t.sub }} />}
+            <Btn label="닫기" onPress={() => setProjOpen(false)} textStyle={{ fontSize: 14 }} />
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6 }}>
+            {!tagList.length && <T style={{ fontSize: 14, color: t.sub, paddingVertical: 10 }}>이번 달에는 프로젝트가 없어요.</T>}
+            {tagList.map((g) => {
+              const on = tagSel.includes(g);
+              return (
+                <Pressable key={g} onPress={() => flipTag(g)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, borderTopWidth: 1, borderColor: t.hair }}>
+                  <View style={{ width: 14, height: 14, backgroundColor: back(g, cur.slice(0, 7) + "-31") }} />
+                  <T style={{ flex: 1, fontSize: 16, fontFamily: on ? FONT.semi : FONT.reg }}>{g}</T>
+                  <View style={{ width: 20, height: 20, borderWidth: 1.5, borderColor: t.ink, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                    {on && <T style={{ fontSize: 12, lineHeight: 14, color: t.bg }}>✓</T>}
+                  </View>
+                </Pressable>
+              );
+            })}
           </ScrollView>
         </View>
       </Modal>
@@ -1269,6 +1280,16 @@ function Tick({ color, bg, on }: { color: string; bg: string; on: boolean }) {
   return (
     <View style={{ width: 18, height: 18, borderWidth: 1.6, borderColor: color, backgroundColor: on ? color : "transparent", alignItems: "center", justifyContent: "center" }}>
       <View style={{ width: 9, height: 5, marginTop: -3, borderLeftWidth: 1.6, borderBottomWidth: 1.6, borderColor: on ? bg : color, transform: [{ rotate: "-45deg" }] }} />
+    </View>
+  );
+}
+
+function TagIcon({ color }: { color: string }) {
+  return (
+    <View style={{ width: 20, height: 20, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 13, height: 13, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: 1, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: color, marginLeft: -4, marginTop: -4 }} />
+      </View>
     </View>
   );
 }
