@@ -244,7 +244,7 @@ export async function listEvents(cal: Cal, a: string, z: string, single = true):
 export async function searchEvents(cal: Cal, q: string, a: string, z: string): Promise<Entry[]> {
   if (IOS.isIos(cal.id)) return listEvents(cal, a, z);
   const r = await api(`/calendars/${cid(cal.id)}/events`, {}, {
-    q, timeMin: new Date(a + "T00:00:00").toISOString(), timeMax: new Date(z + "T00:00:00").toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250",
+    q, timeMin: new Date(a + "T00:00:00").toISOString(), timeMax: new Date(z + "T00:00:00").toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "2500",
   });
   return (r.items || []).filter((e: any) => e.status != "cancelled").map((e: any) => norm(e, cal)).filter(Boolean) as Entry[];
 }
