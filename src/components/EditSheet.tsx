@@ -49,6 +49,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   // beyond the basics, a part shows once it has something or is added from "항목 추가"
   const [more, setMore] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
+  // the color and calendar pills under the title open their pickers in place
+  const [pop, setPop] = useState<"" | "color" | "cal">("");
   // a new event's or to-do's title that says when ("내일 3시 회의") sets the day and time, unless turned off
   const [qOff, setQOff] = useState("");
   const [arm, setArm] = useState(false);
@@ -84,7 +86,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (e?.note) m.push("note");
     if (e && e.priv != (e.kind == "todo")) m.push("priv");
     if (e && own(e)) m.push("color");
-    setMore(m); setAdding(false);
+    setMore(m); setAdding(false); setPop("");
     setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
     if (e?.rec && !((e.hol && !e.ann) || e.locked))
       seriesOf(e).then((m) => {
@@ -203,8 +205,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
   const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
-    ["tag", "프로젝트 태그", "", !isAnn], ["rep", "반복", "", showRep], ["alarm", "알림", "", !isAnn], ["loc", "장소", "", !isAnn && !isTodo],
-    ["note", "메모", "", !isAnn], ["priv", "비공개", "", !isAnn], ["color", "색", "", true], ["cal", "저장할 캘린더", calName, calOk],
+    ["rep", "반복", "", showRep], ["alarm", "알림", "", !isAnn], ["loc", "장소", "", !isAnn && !isTodo],
+    ["note", "메모", "", !isAnn], ["priv", "비공개", "", !isAnn],
   ] as [string, string, string, boolean][]).filter(([k, , , ok]) => ok && !has(k));
   const addPart = (k: string) => {
     setMore((m) => [...m, k]); setAdding(false);
@@ -233,6 +235,27 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   <Btn label="그대로 두기" onPress={() => setQOff(name)} textStyle={{ fontSize: 13, color: t.sub }} />
                 </View>
               )}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+                <Pill label="색" on={pop == "color"} onPress={() => setPop(pop == "color" ? "" : "color")} fill={col || back(tg in tags ? tg : "")} />
+                {calOk && <Pill label={calName || "캘린더"} on={pop == "cal"} onPress={() => setPop(pop == "cal" ? "" : "cal")} />}
+              </View>
+              {pop == "color" && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                  <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
+                  {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
+                </View>
+              )}
+              {pop == "cal" && calOk && (
+                <View style={{ gap: 6, marginTop: 10 }}>
+                  {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
+                    <Pressable key={id} onPress={() => { setCal(id); setPop(""); }} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
+                      <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
+                      <T style={{ fontSize: 15, flex: 1, fontFamily: cal == id ? FONT.semi : FONT.reg }}>{n}</T>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
               {isAnn ? (
                 <>
                   <Seg style={{ marginTop: 14 }} items={[[0, "양력"], [1, "음력"]]} on={(v) => !!v == an.lunar} pick={(v) => setAn({ ...an, lunar: !!v, d: Math.min(an.d, v ? 30 : an.d) })} />
@@ -251,7 +274,6 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </>
               ) : (
                 <>
-                  {has("tag") && <>
                   <Label>프로젝트 태그</Label>
                   <Field value={tg} onChangeText={setTg} placeholder="선택" />
                   {Object.keys(tags).length > 0 && (
@@ -263,7 +285,6 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       ))}
                     </Bar>
                   )}
-                  </>}
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Label>{kind == "range" ? "시작일" : "날짜"}</Label>
@@ -342,26 +363,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   {has("priv") && <Check label="비공개" value={priv} set={setPriv} />}
                 </>
               )}
-              {has("color") && <Label>색</Label>}
-              {has("color") && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
-                {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
-              </View>}
               {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>기간 일정은 앱에만 저장됩니다.</T>}
-              {calOk && has("cal") && (
-                <>
-                  <Label>저장할 캘린더</Label>
-                  <View style={{ gap: 6 }}>
-                    {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
-                      <Pressable key={id} onPress={() => setCal(id)} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
-                        style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
-                        <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
-                        <T style={{ fontSize: 15, flex: 1, fontFamily: cal == id ? FONT.semi : FONT.reg }}>{n}</T>
-                      </Pressable>
-                    ))}
-                  </View>
-                </>
-              )}
               {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 앱에 저장되고 {x.cal.startsWith("ios:") ? "애플" : "구글"} 캘린더에서는 지워져요.</T>}
               {extra.length > 0 && (
                 <Pressable onPress={() => setAdding(true)} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, marginTop: 18, borderTopWidth: 1, borderColor: t.hair }}>
@@ -426,6 +428,16 @@ function openMap(q: string) {
   Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
+function Pill({ label, on, onPress, fill }: { label: string; on: boolean; onPress: () => void; fill?: string }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: on }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: fill || "transparent" }}>
+      <T style={{ fontSize: 14, fontFamily: FONT.semi }} numberOfLines={1}>{label}</T>
+      <T style={{ fontSize: 10, color: t.sub }}>{on ? "▲" : "▼"}</T>
+    </Pressable>
+  );
+}
 const sw = { width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
 
 function Chip({ on, label, onPress, w }: { on: boolean; label: string; onPress: () => void; w: `${number}%` }) {
