@@ -1,0 +1,51 @@
+# Builds the iPhone app on Expo's servers (EAS) and, when asked, sends it to TestFlight.
+# Secrets: EXPO_TOKEN, and the App Store Connect API key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 file's text), APPLE_TEAM_ID.
+# The key lets EAS make the signing certificate and profile itself, with no Apple password.
+name: iPhone app
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: "Send the build to TestFlight (the app must exist in App Store Connect)"
+        type: boolean
+        default: false
+      app_id:
+        description: "The app's Apple ID in App Store Connect (a number), for TestFlight"
+        type: string
+        default: ""
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_ASC_API_KEY_PATH: ${{ github.workspace }}/asc.p8
+      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The App Store Connect key, as a file for this run only
+        run: printf '%s' "$P8" > asc.p8
+        env:
+          P8: ${{ secrets.ASC_KEY_P8 }}
+      - run: npx eas-cli@latest whoami
+      - name: Build
+        run: npx eas-cli@latest build --platform ios --profile production --non-interactive --wait
+      - name: Send to TestFlight
+        if: inputs.submit
+        run: |
+          node -e '
+            const fs = require("fs"), e = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+            e.submit.production = { ios: { ascAppId: process.env.APP_ID, ascApiKeyPath: process.env.EXPO_ASC_API_KEY_PATH, ascApiKeyId: process.env.EXPO_ASC_KEY_ID, ascApiKeyIssuerId: process.env.EXPO_ASC_ISSUER_ID, appleTeamId: process.env.EXPO_APPLE_TEAM_ID } };
+            fs.writeFileSync("eas.json", JSON.stringify(e, null, 2));'
+          npx eas-cli@latest submit --platform ios --profile production --latest --non-interactive --wait
+        env:
+          APP_ID: ${{ inputs.app_id }}
+      - if: always()
+        run: rm -f asc.p8
