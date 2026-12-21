@@ -35,5 +35,7 @@ let e = Entry(date: Date(), feed: sample)
     draw("month", 364, 382, MonthView(e: e))
     draw("list-medium", 364, 170, ListView(e: e, large: false))
     draw("list-large", 364, 382, ListView(e: e, large: true))
+    draw("today-small", 170, 170, TodayView(e: e))
+    draw("today-empty", 170, 170, TodayView(e: Entry(date: Date(), feed: Feed(at: 1, items: [], slots: [:]))))
   }
 }

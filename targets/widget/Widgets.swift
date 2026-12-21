@@ -374,6 +374,63 @@ struct ListView: View {
   }
 }
 
+// ---- today, small: the day and what is on it ----
+struct TodayView: View {
+  let e: Entry
+  var body: some View {
+    let today = key(e.date), m = cal.dateComponents([.month, .day, .weekday], from: e.date), slots = e.feed?.slots ?? [:]
+    let items = (e.feed?.items ?? []).filter { !$0.name.isEmpty && $0.on(today) }
+      .sorted { ($0.kind == "todo" && ticked($0)) != ($1.kind == "todo" && ticked($1)) ? !($0.kind == "todo" && ticked($0)) : order($0, $1) }
+    let shown = Array(items.prefix(4)), more = items.count - shown.count
+    return VStack(alignment: .leading, spacing: 3) {
+      HStack(alignment: .center, spacing: 6) {
+        Text("\(m.day!)").font(.system(size: 30)).foregroundColor(INK).fixedSize()
+        VStack(alignment: .leading, spacing: 0) {
+          Text("\(m.month!)월").font(.system(size: 11)).foregroundColor(GRAY).fixedSize()
+          Text("\(WD[m.weekday! - 1])요일").font(.system(size: 13, weight: .semibold)).foregroundColor(INK).fixedSize()
+        }
+        Spacer(minLength: 0)
+      }.frame(height: 36)
+      Rectangle().fill(INK).frame(height: 1.5).padding(.bottom, 3)
+      if shown.isEmpty {
+        Text(e.feed == nil ? "앱을 열어 주세요" : "오늘 일정 없음").font(.system(size: 13, weight: .semibold)).foregroundColor(GRAY).padding(.top, 4)
+      }
+      ForEach(Array(shown.enumerated()), id: \.offset) { _, x in line(x, slots) }
+      if more > 0 { Text("+\(more)").font(.system(size: 10, weight: .semibold)).foregroundColor(GRAY) }
+      Spacer(minLength: 0)
+    }.padding(12)
+  }
+  func line(_ x: Item, _ slots: [String: Int]) -> some View {
+    let o = look(x, slots), done = x.kind == "todo" && ticked(x)
+    return HStack(spacing: 4) {
+      if x.kind == "todo", let i = x.i {
+        Button(intent: Tick(id: i)) {
+          Image(systemName: done ? "checkmark.square" : "square").font(.system(size: 13)).foregroundColor(done ? ACC : GRAY)
+        }.buttonStyle(.plain)
+      } else if x.timed {
+        Text(x.st ?? "").font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundColor(GRAY).fixedSize()
+      }
+      Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .semibold))
+        .foregroundColor(done ? GRAY : x.kind == "todo" || x.timed ? INK : o.fg).strikethrough(done).lineLimit(1)
+        .padding(.horizontal, x.kind == "todo" || x.timed || o.bg == nil ? 0 : 4).padding(.vertical, 1)
+        .background(x.kind == "todo" || x.timed ? Color.clear : (o.bg ?? Color.clear))
+      Spacer(minLength: 0)
+    }.frame(height: 22)
+  }
+}
+
+struct TodayWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "today", provider: Provider()) { e in
+      TodayView(e: e).containerBackground(BG, for: .widget).widgetURL(OPEN)
+    }
+    .configurationDisplayName("오늘")
+    .description("오늘 일정과 할일을 간단히 봅니다.")
+    .supportedFamilies([.systemSmall])
+    .contentMarginsDisabled()
+  }
+}
+
 // ---- the widgets ----
 let OPEN = URL(string: "nongdam://")
 
@@ -413,6 +470,7 @@ struct NongdamWidgets: WidgetBundle {
   var body: some Widget {
     MonthWidget()
     ListWidget()
+    TodayWidget()
   }
 }
 #endif
