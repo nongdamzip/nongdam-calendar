@@ -194,13 +194,13 @@ async function api(path: string, init: RequestInit = {}, q: Record<string, strin
 export const why = (e: any) =>
   e instanceof GErr
     ? e.code == "auth"
-      ? "구글 로그인이 만료됐어. 위의 계정 버튼에서 다시 로그인해줘."
+      ? "구글 연결이 끊겼어요. 다시 연결해 주세요."
       : e.code == "net"
-        ? "인터넷에 연결되지 않아서 구글 캘린더를 못 불러왔어."
+        ? "인터넷 연결이 없어 구글 캘린더를 불러오지 못했어요."
         : e.status == 429 || e.status == 403
-          ? "요청이 많아서 잠시 막혔어. 조금 있다가 다시 해줘."
+          ? "요청이 많아요. 잠시 후 다시 해 주세요."
           : "구글 캘린더가 요청을 거절했어: " + e.message.slice(0, 140)
-    : "구글 캘린더와 통신하지 못했어.";
+    : "구글 캘린더에 연결하지 못했어요.";
 
 export type Cal = { id: string; name: string; full: string; hol: boolean; write: boolean };
 export const isHol = (id: string) => id.includes("#holiday@");

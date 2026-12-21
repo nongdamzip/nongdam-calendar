@@ -82,7 +82,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
     setBusy(true); setErr("");
     try { await fn(); onSaved(z, src); onClose(); }
-    catch (e: any) { setErr(e?.message == "keep" ? "구글에서 특별하게 만든 반복이라 이날부터만 바꿀 수 없어. 구글 캘린더에서 바꿔줘." : why(e)); }
+    catch (e: any) { setErr(e?.message == "keep" ? "이 반복 일정은 구글 캘린더에서 수정해 주세요." : why(e)); }
     finally { setBusy(false); }
   };
 
@@ -94,7 +94,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
       return run(() => saveEntry(x, V), "", "days");
     }
     if (!s && (!isTodo || R.f)) return fail("start");
-    if (!isTodo && !local(V.cal) && !write.some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어.");
+    if (!isTodo && !local(V.cal) && !write.some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어요.");
     if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
     if (R.f && R.f != "KEEP") {
       if (R.e == "until" && !(R.until >= s)) return fail("until");
@@ -111,7 +111,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     const keep = series?.o.f == "KEEP", w = isTodo || x.src == "device" ? "할일" : "일정";
     setAsk({
       title: `반복 ${w} 수정`,
-      opts: { ...(ch.rule ? {} : { one: "" }), ...(keep ? {} : { from: "" }), all: ch.rule || ch.s ? "하나씩 따로 고친 날짜는 원래대로 돌아와" : "" },
+      opts: { ...(ch.rule ? {} : { one: "" }), ...(keep ? {} : { from: "" }), all: ch.rule || ch.s ? "따로 수정한 날짜는 원래대로 돌아갑니다" : "" },
       run: (w) => run(() => saveEntry(x, V, w, R0), V.s, src),
     });
   };
@@ -133,13 +133,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   });
   const rsum = () => {
     if (!s) return "";
-    if (R.f == "KEEP") return "구글에서 만든 반복 방식을 그대로 둘게. 다른 걸 고르면 새 방식으로 바뀌어.";
+    if (R.f == "KEEP") return "구글에서 만든 반복 방식을 유지합니다.";
     if (!R.f) return "";
     const ev = R.n == 1 ? { DAILY: "매일", WEEKLY: "매주", MONTHLY: "매월", YEARLY: "매년" }[R.f] : `${R.n}${UNIT[R.f]}마다`, w = DAY[dow(s)] + "요일";
     const on = R.f == "WEEKLY" ? " " + days(s, R).map((i) => DAY[i]).join("·") : R.f == "MONTHLY" ? " " + (R.m == "day" ? +s.slice(8) + "일" : (R.m == "last" ? "마지막" : ORDK[nth(s)]) + " " + w) : R.f == "YEARLY" ? ` ${+s.slice(5, 7)}월 ${+s.slice(8)}일` : "";
     const to = R.e == "count" ? `, 모두 ${R.count}번` : R.e == "until" && R.until ? `, ${+R.until.slice(0, 4)}년 ${+R.until.slice(5, 7)}월 ${+R.until.slice(8)}일까지` : ", 계속";
     const fs = first(s, R);
-    return ev + on + to + (fs != s ? ` (첫 일정 ${+fs.slice(5, 7)}/${+fs.slice(8)} ${DAY[dow(fs)]})` : "") + (R.f == "MONTHLY" && R.m == "day" && +s.slice(8) > 28 ? `. ${+s.slice(8)}일이 없는 달은 건너뛰어.` : "");
+    return ev + on + to + (fs != s ? ` (첫 일정 ${+fs.slice(5, 7)}/${+fs.slice(8)} ${DAY[dow(fs)]})` : "") + (R.f == "MONTHLY" && R.m == "day" && +s.slice(8) > 28 ? ` (${+s.slice(8)}일이 없는 달 제외)` : "");
   };
   const showRep = !isAnn && !!s && !(x?.rec && !series);
 
@@ -158,7 +158,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
-            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기만 할 수 있는 공유 캘린더의 일정이야." : x!.bday ? "구글 연락처의 생일이라 연락처에서 고쳐줘." : x!.hol ? "휴일 캘린더 일정이라 수정할 수 없어." : "참석자가 있거나 특수한 일정이라 구글 캘린더에서 수정해줘."}</T>
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
           ) : (
             <>
               {!x?.ann && (
@@ -179,13 +179,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                   </View>
                   {an.lunar && <Check label="윤달" value={an.leap} set={(v) => setAn({ ...an, leap: v })} />}
                   <Label>태어난 해, 시작한 해</Label>
-                  <Field bad={bad == "year"} keyboardType="number-pad" value={an.y ? String(an.y) : ""} onChangeText={(v) => setAn({ ...an, y: parseInt(v) || 0 })} placeholder="모르면 비워둬" />
+                  <Field bad={bad == "year"} keyboardType="number-pad" value={an.y ? String(an.y) : ""} onChangeText={(v) => setAn({ ...an, y: parseInt(v) || 0 })} placeholder="선택" />
                   <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{annNext()}</T>
                 </>
               ) : (
                 <>
                   <Label>프로젝트 태그</Label>
-                  <Field value={tg} onChangeText={setTg} placeholder="없으면 비워둬" />
+                  <Field value={tg} onChangeText={setTg} placeholder="선택" />
                   {Object.keys(tags).length > 0 && (
                     <Bar style={{ marginTop: 8 }}>
                       {Object.keys(tags).map((g) => (
@@ -259,7 +259,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 <Pressable accessibilityLabel="기본 색" onPress={() => setCol("")} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
                 {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => setCol(h)} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
               </View>
-              {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>구간은 앱에만 저장돼. 구글 캘린더에는 올리지 않아.</T>}
+              {kind == "range" && !(x?.src == "google" && x.kind == "range") && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>기간 일정은 앱에만 저장됩니다.</T>}
               {!isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google") && (
                 <>
                   <Label>저장할 캘린더</Label>
@@ -283,7 +283,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
         <View style={{ borderTopWidth: 1, borderColor: t.hair, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + ins.bottom, backgroundColor: t.bg }}>
           {!!err && <T accessibilityRole="alert" style={{ fontSize: 14, color: t.red, marginBottom: 8 }}>{err}</T>}
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {x && !ro && <Btn kind="danger" label={arm ? "정말 삭제할까?" : "삭제"} onPress={del} disabled={busy} style={{ paddingLeft: 0 }} />}
+            {x && !ro && <Btn kind="danger" label={arm ? "삭제할까요?" : "삭제"} onPress={del} disabled={busy} style={{ paddingLeft: 0 }} />}
             <View style={{ flex: 1 }} />
             <Btn label="닫기" onPress={onClose} />
             {!ro && <Btn kind="solid" label={busy ? "처리 중…" : "저장"} onPress={submit} disabled={busy} style={{ minWidth: 76 }} />}

@@ -105,7 +105,7 @@ async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
 /** take away what x stands for */
 export async function remove(x: Entry, w: Scope = "one") {
   if (x.src == "ann") return dropAnn(x.ann!.id);
-  if (x.src == "device" && x.locked) throw new Error("보기만 할 수 있는 공유 캘린더야.");
+  if (x.src == "device" && x.locked) throw new Error("보기 전용 공유 캘린더예요.");
   if (x.src == "device") {
     const it = itemOf(x);
     if (!it) return;
@@ -137,7 +137,7 @@ export async function toggle(x: Entry) {
 /** save the sheet: x is the entry being edited (null for a new one), w the part of a series it applies to */
 export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 = "") {
   if (!x) return create(V);
-  if (x.locked) throw new Error("보기만 할 수 있는 공유 캘린더야.");
+  if (x.locked) throw new Error("보기 전용 공유 캘린더예요.");
   const target = V.kind == "ann" ? "ann" : V.kind == "todo" || isLocal(V.cal) ? "device" : "google";
   // into another calendar (Google's, the person's own or a shared one): made anew there
   const moved = target != x.src || (target != "ann" && V.cal != (x.cal || "device"));

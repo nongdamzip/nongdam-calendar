@@ -338,8 +338,8 @@ struct ListView: View {
       }
       if rows.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
-          Text(e.feed == nil ? "앱을 한 번 열어줘" : "다가오는 일정 없음").font(.system(size: 17, weight: .semibold)).foregroundColor(INK)
-          Text(e.feed == nil ? "NongdamTime 앱이 일정을 넣어줘" : "앱에서 일정을 넣어봐").font(.system(size: 13)).foregroundColor(GRAY)
+          Text(e.feed == nil ? "앱을 열어 주세요" : "다가오는 일정 없음").font(.system(size: 17, weight: .semibold)).foregroundColor(INK)
+          Text(e.feed == nil ? "앱을 열면 일정이 표시됩니다" : "앱에서 일정을 추가해 보세요").font(.system(size: 13)).foregroundColor(GRAY)
         }.padding(.top, 8)
       }
       ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
@@ -383,7 +383,7 @@ struct MonthWidget: Widget {
       MonthView(e: e).containerBackground(BG, for: .widget).widgetURL(OPEN)
     }
     .configurationDisplayName("달력")
-    .description("이번 달 일정을 칸마다 보여줘.")
+    .description("이번 달 일정을 한눈에 봅니다.")
     .supportedFamilies([.systemLarge, .systemExtraLarge])
     .contentMarginsDisabled()
   }

@@ -67,19 +67,19 @@ export async function loadAccount() {
   return accountId();
 }
 const AUTH_ERR: Record<string, string> = {
-  EMAIL_EXISTS: "이미 있는 아이디야. 다른 걸 써줘.",
-  EMAIL_NOT_FOUND: "아이디나 비밀번호가 맞지 않아.",
-  INVALID_PASSWORD: "아이디나 비밀번호가 맞지 않아.",
-  INVALID_LOGIN_CREDENTIALS: "아이디나 비밀번호가 맞지 않아.",
-  OPERATION_NOT_ALLOWED: "아직 아이디 로그인이 켜져 있지 않아 (Firebase 설정).",
-  PASSWORD_LOGIN_DISABLED: "아직 아이디 로그인이 켜져 있지 않아 (Firebase 설정).",
-  TOO_MANY_ATTEMPTS_TRY_LATER: "너무 많이 시도했어. 잠시 뒤에 해줘.",
-  USER_DISABLED: "쓸 수 없게 된 아이디야.",
+  EMAIL_EXISTS: "이미 있는 아이디예요.",
+  EMAIL_NOT_FOUND: "아이디 또는 비밀번호가 맞지 않아요.",
+  INVALID_PASSWORD: "아이디 또는 비밀번호가 맞지 않아요.",
+  INVALID_LOGIN_CREDENTIALS: "아이디 또는 비밀번호가 맞지 않아요.",
+  OPERATION_NOT_ALLOWED: "지금은 로그인할 수 없어요.",
+  PASSWORD_LOGIN_DISABLED: "지금은 로그인할 수 없어요.",
+  TOO_MANY_ATTEMPTS_TRY_LATER: "시도가 너무 많아요. 잠시 후 다시 해 주세요.",
+  USER_DISABLED: "사용할 수 없는 아이디예요.",
 };
 const authErr = (e: any) => {
   const m = String(e?.message || e);
   const k = Object.keys(AUTH_ERR).find((x) => m.startsWith(x));
-  return new Error(k ? AUTH_ERR[k] : m.startsWith("WEAK_PASSWORD") ? "비밀번호는 6글자 이상으로 해줘." : m);
+  return new Error(k ? AUTH_ERR[k] : m.startsWith("WEAK_PASSWORD") ? "비밀번호는 6자 이상" : m);
 };
 const keep = async (r: any) => {
   who = { uid: r.localId, id: r.idToken, refresh: r.refreshToken, exp: Date.now() + (+r.expiresIn - 120) * 1000 };
@@ -87,7 +87,7 @@ const keep = async (r: any) => {
 };
 /** make an account from this device: what is here (and its widget) stays as it is, now under the id */
 export async function signUp(id: string, pw: string) {
-  if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_·- 로 4~20글자로 해줘.");
+  if (!idOk(id)) throw new Error("아이디는 영어 소문자·숫자·.·_·- 4~20자");
   const w = await token();
   try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.key}`, { idToken: w.id, email: emailOf(id), password: pw, returnSecureToken: true })); }
   catch (e) { throw authErr(e); }
@@ -119,7 +119,7 @@ export async function logOut() {
  */
 export async function deleteAccount(pw: string) {
   const id = accountId();
-  if (!id) throw new Error("로그인한 계정이 없어.");
+  if (!id) throw new Error("로그인한 계정이 없어요.");
   try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true })); }
   catch (e) { throw authErr(e); }
   clearTimeout(timer);
@@ -152,12 +152,12 @@ async function putDoc(id: string, json: string) {
     headers: { Authorization: `Bearer ${w.id}`, "Content-Type": "application/json" },
     body: JSON.stringify({ fields: { owner: { stringValue: w.uid }, json: { stringValue: json } } }),
   });
-  if (!r.ok) throw new Error("공유 페이지를 올리지 못했어 (" + r.status + ").");
+  if (!r.ok) throw new Error("공유 페이지를 올리지 못했어요 (" + r.status + ").");
 }
 async function dropDoc(id: string) {
   const w = await token();
   const r = await fetch(docUrl(id), { method: "DELETE", headers: { Authorization: `Bearer ${w.id}` } });
-  if (!r.ok && r.status != 404) throw new Error("공유 페이지를 지우지 못했어 (" + r.status + ").");
+  if (!r.ok && r.status != 404) throw new Error("공유 페이지를 지우지 못했어요 (" + r.status + ").");
 }
 
 // ---- what the page shows ----
@@ -386,9 +386,9 @@ export async function getCode() {
 /** join the calendar of another device by its code; what is here is added to it */
 export async function joinCode(input: string) {
   const key = cleanCode(input);
-  if (!key) throw new Error("코드가 맞지 않아. 24글자야.");
+  if (!key) throw new Error("코드가 맞지 않아요. (24자)");
   const w = await token(), auth = { Authorization: `Bearer ${w.id}` };
-  if (!(await readDoc(syncUrl(key), auth))) throw new Error("그 코드의 달력을 찾지 못했어.");
+  if (!(await readDoc(syncUrl(key), auth))) throw new Error("코드에 맞는 달력이 없어요.");
   await writeDoc(vaultUrl(w.uid), auth, JSON.stringify({ link: key }));
   await kv.set(LK, key);
   linkInfo.code = key;
@@ -452,7 +452,7 @@ async function fs(path: string, auth: Record<string, string>, init: RequestInit 
   const r = await fetch(DOCS() + path, { ...init, headers: { ...auth, "Content-Type": "application/json" } });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
-    const e: any = new Error(r.status == 403 ? "권한이 없어." : r.status == 404 ? "찾지 못했어." : j?.error?.message || "firestore " + r.status);
+    const e: any = new Error(r.status == 403 ? "권한이 없어요." : r.status == 404 ? "찾지 못했어요." : j?.error?.message || "firestore " + r.status);
     e.status = r.status;
     throw e;
   }
@@ -461,7 +461,7 @@ async function fs(path: string, auth: Record<string, string>, init: RequestInit 
 const mask = (keys: string[]) => keys.map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
 async function auth0() {
   const w = await token();
-  if (!accountId()) throw new Error("먼저 NongdamTime 아이디로 로그인해줘.");
+  if (!accountId()) throw new Error("먼저 로그인해 주세요.");
   return { w, auth: { Authorization: `Bearer ${w.id}` } };
 }
 const rnd = (n: number) => {
@@ -548,12 +548,12 @@ async function setPeople(id: string, people: Shared["people"], extra: Record<str
 export async function inviteId(id: string, who: string, role: Role) {
   const { auth } = await auth0();
   const name = who.trim().toLowerCase();
-  if (!idOk(name)) throw new Error("아이디를 다시 확인해줘.");
+  if (!idOk(name)) throw new Error("아이디를 확인해 주세요.");
   let uid = "";
   try { uid = dec((await fs(`/users/${name}`, auth)).fields?.uid); } catch (e: any) { if (e.status != 404) throw e; }
-  if (!uid) throw new Error("그런 아이디가 없어. (상대가 한 번 로그인해서 앱을 열어야 찾을 수 있어.)");
+  if (!uid) throw new Error("없는 아이디예요.");
   const c = getSaved().shared[id];
-  if (c.people[uid]) throw new Error("이미 들어와 있어.");
+  if (c.people[uid]) throw new Error("이미 참여 중이에요.");
   await setPeople(id, { ...c.people, [uid]: { id: name, role } });
 }
 export async function setRole(id: string, uid: string, role: Role | null) {
@@ -592,7 +592,7 @@ const JK = "nd-join";
 /** join with an invite link; without an id yet it waits until there is one */
 export async function joinLink(v: string) {
   const j = parseJoin(v);
-  if (!j) throw new Error("초대 링크가 맞지 않아.");
+  if (!j) throw new Error("초대 링크가 맞지 않아요.");
   await token();
   if (!accountId()) {
     await kv.set(JK, v);
@@ -610,7 +610,7 @@ export async function joinLink(v: string) {
         currentDocument: { exists: true },
       }],
     }),
-  }).catch((e) => { throw e.status == 403 || e.status == 404 ? new Error("이 초대 링크는 꺼졌거나 맞지 않아.") : e; });
+  }).catch((e) => { throw e.status == 403 || e.status == 404 ? new Error("사용할 수 없는 초대 링크예요.") : e; });
   await kv.set(JK, "");
   await syncFresh();
   return "joined";
@@ -722,7 +722,7 @@ async function syncNow() {
         }
         syncInfo.err = "";
       } catch (e: any) {
-        syncInfo.err = hhmm() + " " + (/403/.test(e?.message || "") ? "위젯을 처음 만든 기기의 계정이 달라서 보내지 못했어" : e?.message || e);
+        syncInfo.err = hhmm() + " " + (/403/.test(e?.message || "") ? "위젯을 만든 계정과 달라서 보내지 못했어요" : e?.message || e);
         // next time
       }
     }
