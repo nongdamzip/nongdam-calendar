@@ -151,8 +151,8 @@ struct MonthView: View {
     let now = e.date, today = key(now), weeks = monthOf(now), items = e.feed?.items ?? [], slots = e.feed?.slots ?? [:]
     let m = cal.dateComponents([.year, .month, .day, .weekday], from: now)
     let headH: CGFloat = 22, wdH: CGFloat = 15, cw = size.width / 7
-    let rowH = (size.height - headH - wdH) / CGFloat(weeks.count), lineH = FS + 3.5
-    let lines = max(0, Int((rowH - 15) / lineH))
+    let rowH = (size.height - headH - wdH) / CGFloat(weeks.count), lineH = FS + 3
+    let lines = max(0, Int((rowH - 0.5 - 14) / lineH))
     return VStack(spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 5) {
         Text("\(m.month!)월").font(.system(size: 17, weight: .bold)).foregroundColor(INK)
@@ -184,10 +184,10 @@ struct MonthView: View {
     let numColor = off || day.wd == 0 ? RED : day.wd == 6 ? BLUE : INK
     return VStack(alignment: .leading, spacing: 1) {
       Text("\(day.n)").font(.system(size: 10, weight: day.key == today ? .bold : .medium)).foregroundColor(day.key == today ? Color(uiColor: ui("#1d1d1b")) : numColor)
-        .frame(minWidth: 15, minHeight: 13).background(day.key == today ? Capsule().fill(SUN) : nil).padding(.leading, 1).padding(.top, 1)
+        .frame(minWidth: 15, minHeight: 12).background(day.key == today ? Capsule().fill(SUN) : nil).padding(.leading, 1).padding(.top, 1)
       ForEach(Array(shown.enumerated()), id: \.offset) { _, x in bar(x, day, slots, w) }
       if more && lines > 0 {
-        Text("+\(xs.count - shown.count)").font(.system(size: FS, weight: .medium)).foregroundColor(SUB).padding(.leading, 2).frame(height: FS + 2.5)
+        Text("+\(xs.count - shown.count)").font(.system(size: FS, weight: .medium)).foregroundColor(SUB).padding(.leading, 2).frame(height: FS + 2)
       }
       Spacer(minLength: 0)
     }.frame(width: w, height: h, alignment: .topLeading).opacity(day.inMonth ? 1 : 0.4)
@@ -198,7 +198,7 @@ struct MonthView: View {
     let gap: CGFloat = range ? 0 : 1
     return (goesOn ? Text(" ") : label(x, lk)).font(.system(size: FS, weight: .medium)).lineLimit(1).fixedSize()
       .padding(.leading, lk.bg == nil ? 1 : 2)
-      .frame(width: w - gap, height: FS + 2.5, alignment: .leading)
+      .frame(width: w - gap, height: FS + 2, alignment: .leading)
       .background(lk.bg ?? Color.clear).clipped()
       .frame(width: w, alignment: .leading)
   }
@@ -265,7 +265,7 @@ struct ListView: View {
     let dayText = r.day == today ? "오늘" : md(r.day)
     return HStack(spacing: 6) {
       Text(first ? dayText : "").font(.system(size: 11, weight: .semibold)).foregroundColor(r.day == today ? PAL[0] : SUB).monospacedDigit()
-        .frame(width: 32, alignment: .leading)
+        .frame(width: 40, alignment: .leading)
       HStack(spacing: 4) {
         label(x, lk).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
           .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
