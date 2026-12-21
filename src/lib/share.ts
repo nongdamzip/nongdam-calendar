@@ -146,6 +146,15 @@ export async function resetPassword(id: string) {
   if (!idOk(id.trim().toLowerCase())) throw new Error("아이디를 확인해 주세요.");
   return (await recover({ act: "reset", id: id.trim().toLowerCase() })).email || "";
 }
+/** a new password for the signed-in account: the old one is asked again, as Firebase wants a fresh sign-in */
+export async function changePassword(old: string, pw: string) {
+  const id = accountId();
+  if (!id) throw new Error("로그인한 계정이 없어요.");
+  if (pw.length < 6) throw new Error("새 비밀번호는 6자 이상");
+  const r = await signIn(id, old);
+  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FB.key}`, { idToken: r.idToken, password: pw, returnSecureToken: true })); }
+  catch (e) { throw authErr(e); }
+}
 /** leave the account on this device: its calendar is taken off this device (it stays in the account) */
 export async function logOut() {
   await syncFresh(); // what was changed last goes to the account first

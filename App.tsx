@@ -72,7 +72,7 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean; code?: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
-  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false, mail: "", mailEdit: false, email: "" });
+  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false, mail: "", mailEdit: false, email: "", pwEdit: false, pw2: "" });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me, ready: true }))); }, []);
   // the recovery email, shown partly hidden in the account sheet
   useEffect(() => {
@@ -80,7 +80,7 @@ function Home() {
     SP.recoveryMail().then((mail) => setAcct((o) => ({ ...o, mail })), () => {});
   }, [acct.open, acct.me]);
   const accDone = (msg: string) => {
-    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false, del: false, mailEdit: false, email: "", mail: "" }));
+    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false, del: false, mailEdit: false, email: "", mail: "", pwEdit: false, pw2: "" }));
     // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
     if (SP.accountId() && !G.signedIn() && !G.adopt(getSaved().google) && G.webResume(getSaved().google.email)) return;
     setSigned(G.signedIn());
@@ -411,7 +411,7 @@ function Home() {
         <View accessibilityRole="header" accessibilityLabel={`${y}년 ${m}월`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 6 }}>
           <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, marginLeft: -big * 0.04 }}>{MON[m - 1]}</T>
           <View style={{ flex: 1, height: Math.max(3, width * 0.006), backgroundColor: t.ink }} />
-          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065 }}>{"’" + String(y).slice(2)}</T>
+          <T style={{ fontFamily: FONT.thin, fontSize: big, lineHeight: big * 1.05, letterSpacing: -big * 0.065, paddingRight: big * 0.07, marginRight: -big * 0.05 }}>{"’" + String(y).slice(2)}</T>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
           <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
@@ -628,8 +628,26 @@ function Home() {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
                 try { await SP.logOut(); accDone("로그아웃했어요."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "로그아웃하지 못했어요. 인터넷 연결을 확인해 주세요." })); }
               }} />
+              {!acct.pwEdit ? (
+                <Btn label="비밀번호 변경" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ fontSize: 14, textDecorationLine: "underline" }} onPress={() => setAcct({ ...acct, pwEdit: true, del: false, pw: "", pw2: "", msg: "" })} />
+              ) : (
+                <>
+                  <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="현재 비밀번호" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
+                    style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+                  <TextInput value={acct.pw2} onChangeText={(v) => setAcct({ ...acct, pw2: v, msg: "" })} placeholder="새 비밀번호 (6글자 이상)" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" autoComplete="new-password"
+                    style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    <Btn kind="solid" label={acct.busy ? "바꾸는 중…" : "변경"} disabled={acct.busy || !acct.pw || acct.pw2.length < 6} onPress={async () => {
+                      setAcct({ ...acct, busy: true, msg: "" });
+                      try { await SP.changePassword(acct.pw, acct.pw2); setAcct((o) => ({ ...o, busy: false, pwEdit: false, pw: "", pw2: "", msg: "비밀번호를 바꿨어요." })); }
+                      catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "바꾸지 못했어요." })); }
+                    }} />
+                    <Btn label="그만두기" disabled={acct.busy} onPress={() => setAcct({ ...acct, pwEdit: false, pw: "", pw2: "", msg: "" })} />
+                  </View>
+                </>
+              )}
               {!acct.del ? (
-                <Btn label="계정 삭제" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ color: t.sub, fontSize: 14 }} onPress={() => setAcct({ ...acct, del: true, pw: "", msg: "" })} />
+                <Btn label="계정 삭제" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ color: t.sub, fontSize: 14 }} onPress={() => setAcct({ ...acct, del: true, pwEdit: false, pw: "", msg: "" })} />
               ) : (
                 <>
                   <T style={{ fontSize: 13, color: t.red, lineHeight: 19 }}>{"계정과 저장된 모든 일정이 삭제되며 되돌릴 수 없어요. 구글 캘린더 일정은 그대로 남습니다."}</T>
