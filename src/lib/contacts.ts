@@ -46,7 +46,7 @@ async function readAll(): Promise<Ann[]> {
       const b = d.birthday;
       if (b) add("b", b.month, b.day, b.year, "생일");
       const l = d.nonGregorianBirthday;
-      if (l && /chinese|korean/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "생일", true);
+      if (l && /chinese|korean|dangi/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "생일", true);
       for (const x of d.dates || []) {
         const lab = String(x.label || "");
         if (/birthday/i.test(lab)) continue; // the birthday above

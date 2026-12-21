@@ -1,0 +1,36 @@
+diff --git a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift b/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
+index 78371a1..1fc0f93 100644
+--- a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
++++ b/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
+@@ -61,6 +61,8 @@ extension NonGregorianBirthdayCalendar {
+     case .japanese: return .japanese
+     case .persian: return .persian
+     case .republicOfChina: return .republicOfChina
++    // only read here, never written: the Chinese calendar keeps the same month and day
++    case .dangi: return .chinese
+     }
+   }
+ 
+@@ -78,7 +80,9 @@ extension NonGregorianBirthdayCalendar {
+     case .japanese: return .japanese
+     case .persian: return .persian
+     case .republicOfChina: return .republicOfChina
+-    default: return nil
++    default:
++      // the Korean lunar calendar (iOS 18 and later), named here as text so older SDKs still build
++      return String(describing: nativeIdentifier) == "dangi" ? .dangi : nil
+     }
+   }
+ }
+diff --git a/node_modules/expo-contacts/ios/next/records/NonGregorianBirthday.swift b/node_modules/expo-contacts/ios/next/records/NonGregorianBirthday.swift
+index d6b5f78..10e710d 100644
+--- a/node_modules/expo-contacts/ios/next/records/NonGregorianBirthday.swift
++++ b/node_modules/expo-contacts/ios/next/records/NonGregorianBirthday.swift
+@@ -13,6 +13,7 @@ enum NonGregorianBirthdayCalendar: String, Enumerable {
+   case japanese
+   case persian
+   case republicOfChina
++  case dangi
+ }
+ 
+ struct NonGregorianBirthday: Record {
