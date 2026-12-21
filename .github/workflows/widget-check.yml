@@ -2,7 +2,7 @@
 name: Widget check
 on:
   push:
-    paths: ["targets/**", ".github/workflows/widget-check.yml"]
+    paths: ["targets/**", ".github/widget-render/**", ".github/workflows/widget-check.yml"]
   workflow_dispatch:
 jobs:
   check:
@@ -12,3 +12,10 @@ jobs:
       - run: xcodebuild -version
       - name: Type-check
         run: xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -swift-version 5 -target arm64-apple-ios17.0-simulator targets/widget/*.swift
+      - name: Draw them with made-up items
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          xcrun --sdk macosx swiftc -parse-as-library -DRENDER -target arm64-apple-ios17.0-macabi \
+            -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" -L "$SDK/System/iOSSupport/usr/lib/swift" \
+            -o render targets/widget/*.swift .github/widget-render/main.swift
+          ./render
