@@ -381,6 +381,9 @@ function Home() {
           <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
           <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <View style={{ flex: 1 }} />
+          {SP.shareReady() && acct.ready && !acct.me && (
+            <Btn label="로그인" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, textDecorationLine: "underline" }} />
+          )}
           {signed ? (
             <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setGoogle(""); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
           ) : (
@@ -407,11 +410,6 @@ function Home() {
         {!!acct.me && !signed && !!saved.google.email && G.googleReady() && (Platform.OS == "web" || !!req) && (
           <Pressable onPress={() => (Platform.OS == "web" ? G.webSignIn(false, saved.google.email) : prompt())} accessibilityRole="button">
             <Note t={t}>{`다른 기기에서 연결한 구글 캘린더(${saved.google.email})가 있어. 이 기기에서도 한 번만 눌러서 연결해줘 →`}</Note>
-          </Pressable>
-        )}
-        {SP.shareReady() && acct.ready && !acct.me && (
-          <Pressable onPress={() => setAcct({ ...acct, open: true, msg: "" })} accessibilityRole="button">
-            <Note t={t}>이 기기는 로그인 전이라 할일·일정이 여기에만 저장돼. NongdamTime 아이디로 로그인하면 다른 기기와 맞춰져. 눌러서 로그인 →</Note>
           </Pressable>
         )}
 
