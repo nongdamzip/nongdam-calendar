@@ -459,8 +459,15 @@ function Home() {
         </View>
         <View ref={gridRef} {...pan.panHandlers} style={{ overflow: "hidden" }}>
           <Animated.View style={{ transform: [{ translateX: slideX }], opacity: fade }}>
-            <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => { setSel(k); setDayOpen(true); }} />
+            <MonthGrid start={gs} weeks={gn} cur={cur} now={now} sel={sel} evs={shown} offs={offs} tag={tag} onDay={(k) => setSel(k)} />
           </Animated.View>
+        </View>
+
+        {/* the picked day (today at first), under the month */}
+        <View style={{ paddingHorizontal: 12, paddingTop: 20 }}>
+          <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>{sel == now ? "오늘 · " + longDay(sel) : longDay(sel)}</T>
+          {dayList.map((e) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
+          {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
         </View>
 
         {undated.length > 0 && (
