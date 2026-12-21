@@ -468,7 +468,6 @@ function Home() {
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
-            {SP.shareReady() && <Btn label="위젯 연결" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />}
           </ScrollView>
         </View>
       </Modal>

@@ -694,7 +694,9 @@ async function syncNow() {
     } catch (e: any) {
       syncInfo.vault = "실패 " + hhmm() + " " + (e?.message || e);
     }
-    // after the vault: the widget may have come with the account
+    // after the vault: the widget may have come with the account. On an iPhone the app's widgets
+    // always have a code, so that ticks reach the app and other devices keep them up to date
+    if (shelf && !getSaved().widget && syncInfo.vault.startsWith("ok")) save({ widget: newCode(), widgetT: Date.now() });
     const wid = getSaved().widget;
     if (wid) {
       try {
