@@ -274,17 +274,6 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </>
               ) : (
                 <>
-                  <Label>프로젝트 태그</Label>
-                  <Field value={tg} onChangeText={setTg} placeholder="선택" />
-                  {Object.keys(tags).length > 0 && (
-                    <Bar style={{ marginTop: 8 }}>
-                      {Object.keys(tags).sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0)).map((g) => (
-                        <Pressable key={g} onPress={() => setTg(tg == g ? "" : g)} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", backgroundColor: back(g), borderBottomWidth: tg == g ? 4 : 0, borderColor: t.ink }}>
-                          <T style={{ fontSize: 14 }}>{g}</T>
-                        </Pressable>
-                      ))}
-                    </Bar>
-                  )}
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Label>{kind == "range" ? "시작일" : "날짜"}</Label>
@@ -304,6 +293,17 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={moveStart} focus={timeFocus} /></View>
                       <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} onChange={setEt} /></View>
                     </View>
+                  )}
+                  <Label>프로젝트 태그</Label>
+                  <Field value={tg} onChangeText={setTg} placeholder="선택" />
+                  {Object.keys(tags).length > 0 && (
+                    <Bar style={{ marginTop: 8 }}>
+                      {Object.keys(tags).sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0)).map((g) => (
+                        <Pressable key={g} onPress={() => setTg(tg == g ? "" : g)} style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", backgroundColor: back(g), borderBottomWidth: tg == g ? 4 : 0, borderColor: t.ink }}>
+                          <T style={{ fontSize: 14 }}>{g}</T>
+                        </Pressable>
+                      ))}
+                    </Bar>
                   )}
                   {!isTodo && has("loc") && (
                     <>
