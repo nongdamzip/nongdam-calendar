@@ -227,7 +227,8 @@ export async function buildPage(tag: string, cals: G.Cal[]): Promise<Page> {
   const events = gl
     .filter((e) => !e.hol)
     .concat(mine)
-    .filter((e) => e.tag == tag && !e.priv && !(e.todo && e.done))
+    // only the project as it is now: a name started again (a new colour) leaves its earlier days out
+    .filter((e) => e.tag == tag && tagIndex(tag, e.s) == tagIndex(tag) && !e.priv && !(e.todo && e.done))
     .map((e): PageEvent => {
       const h = own(e);
       const dark = h && (() => { const [R, g, B] = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16)); return R * 0.3 + g * 0.59 + B * 0.11 < 135; })();

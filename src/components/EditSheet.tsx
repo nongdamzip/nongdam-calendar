@@ -310,7 +310,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   )}
                   <Label>프로젝트 태그</Label>
                   <Field value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); setFresh(false); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
-                  {fresh && !tagTyped && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>이 날짜부터 새 색으로 보여요. 예전 일정은 원래 색 그대로예요.</T>}
+                  {fresh && !tagTyped && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>새 태그로 시작해요. 이 날짜부터 새 색으로 보이고, 예전 일정은 그대로예요.</T>}
                   {tagHits.length > 0 && (
                     <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: t.line }}>
                       {tagHits.map((g, i) => (
@@ -324,7 +324,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                         <Pressable onPress={() => { setTg(same); setTagTyped(false); setFresh(true); }} accessibilityRole="button"
                           style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: 1, borderColor: t.hair }}>
                           <View style={{ width: 12, height: 12, backgroundColor: newBack }} />
-                          <T style={{ fontSize: 15, flex: 1, color: t.blue }} numberOfLines={1}>+ {same} 새 색으로</T>
+                          <T style={{ fontSize: 15, flex: 1, color: t.blue }} numberOfLines={1}>+ {same} 새 태그로</T>
                         </Pressable>
                       )}
                     </View>

@@ -11,7 +11,7 @@ import { EditSheet } from "./src/components/EditSheet";
 import { Drag, EntryRow } from "./src/components/EntryRow";
 import { useBack, useInk } from "./src/components/ink";
 import { Hit, MonthGrid } from "./src/components/MonthGrid";
-import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
+import { Btn, Fab, Seg, T } from "./src/components/ui";
 import { copyEntry, movable, moveEntry, remove, setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, md, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
@@ -66,7 +66,11 @@ function Home() {
   const [now, setNow] = useState(today());
   const [sel, setSel] = useState(now);
   const [cur, setCur] = useState(now.slice(0, 7) + "-01");
-  const [tag, setTag] = useState<string | null>(null);
+  // the projects picked (from the search), shown together; one picked can be shared
+  const [tagSel, setTagSel] = useState<string[]>([]);
+  const tag = tagSel.length == 1 ? tagSel[0] : null;
+  const tagLab = tagSel.join(", ");
+  const flipTag = (g: string) => setTagSel((v) => (v.includes(g) ? v.filter((x) => x != g) : [...v, g]));
   const [cals, setCals] = useState<G.Cal[]>([]);
   const [cache, setCache] = useState<Record<string, Entry[]>>({});
   const [msg, setMsg] = useState("");
@@ -264,7 +268,7 @@ function Home() {
     const z = plus(gs, gn * 7 - 1);
     return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
   }, [cache, cur, saved.items, saved.anns, saved.shared, picked]);
-  const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
+  const shown = useMemo(() => live.filter((e) => (e.hol ? !tagSel.length : !tagSel.length || tagSel.includes(e.tag))), [live, tagSel]);
   // the to-do page, like a reminders list: what is late, then by day, then what has no day; a repeating one by its next day
   // which list: what is left, or what is done (and, there, the lines picked for deleting)
   const [doneTab, setDoneTab] = useState(false);
@@ -276,7 +280,7 @@ function Home() {
     const n = today(), a = plus(n, -365), z = plus(n, 365);
     const got = new Map<string, Entry>(), done: Entry[] = [];
     const take = (e: Entry) => {
-      if (!e.todo || (picked && !picked.has(srcOf(e))) || (tag && e.tag != tag)) return;
+      if (!e.todo || (picked && !picked.has(srcOf(e))) || (tagSel.length && !tagSel.includes(e.tag))) return;
       if (e.done && !e.rec && !got.has("d" + e.id + e.cal)) { got.set("d" + e.id + e.cal, e); done.push(e); }
       if (e.done && !linger.has(e.id + e.cal)) return;
       // a series shows only its next day not done, from today on
@@ -291,11 +295,11 @@ function Home() {
       .sort((p, q) => (!p.s ? 1 : 0) - (!q.s ? 1 : 0) || p.s.localeCompare(q.s) || (p.made || 0) - (q.made || 0));
     done.sort((p, q) => (q.s || "9").localeCompare(p.s || "9") || (q.made || 0) - (p.made || 0));
     return { left, done };
-  }, [saved.items, saved.shared, cache, picked, tag, linger, now]);
+  }, [saved.items, saved.shared, cache, picked, tagSel, linger, now]);
   const todoList = todoAll.left, doneList = todoAll.done;
   const todoLeft = todoList.filter((e) => !e.done).length;
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
-  const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
+  const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...tagSel])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tagSel, saved.tags]);
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns, saved.defCal]);
@@ -579,6 +583,28 @@ function Home() {
           ))}
         </View>
         )}
+        {searching && !q.trim() && (
+          <View style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <T style={{ flex: 1, fontSize: 13, color: t.sub, fontFamily: FONT.semi }}>이번 달 프로젝트</T>
+              {tagSel.length > 0 && <Btn label="모두 해제" onPress={() => setTagSel([])} textStyle={{ fontSize: 13, color: t.sub }} />}
+            </View>
+            {!tagList.length && <T style={{ fontSize: 14, color: t.sub, paddingVertical: 10 }}>이번 달에는 프로젝트가 없어요.</T>}
+            {tagList.map((g) => {
+              const on = tagSel.includes(g);
+              return (
+                <Pressable key={g} onPress={() => flipTag(g)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, borderTopWidth: 1, borderColor: t.hair }}>
+                  <View style={{ width: 14, height: 14, backgroundColor: back(g, cur.slice(0, 7) + "-31") }} />
+                  <T style={{ flex: 1, fontSize: 16, fontFamily: on ? FONT.semi : FONT.reg }}>{g}</T>
+                  <View style={{ width: 20, height: 20, borderWidth: 1.5, borderColor: t.ink, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                    {on && <T style={{ fontSize: 12, lineHeight: 14, color: t.bg }}>✓</T>}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {q.trim() ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 8, minHeight: 600 }}>
             {found.busy && <T style={{ color: t.sub, fontSize: 14, paddingVertical: 8 }}>찾는 중…</T>}
@@ -596,7 +622,7 @@ function Home() {
           </View>
         ) : todos ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 4, minHeight: 500 }}>
-            {tag && <T style={{ fontSize: 13, color: t.sub, marginTop: 8 }}>{`${tag} 태그만 보는 중`}</T>}
+            {tagSel.length > 0 && <T style={{ fontSize: 13, color: t.sub, marginTop: 8 }}>{`${tagLab}만 보는 중`}</T>}
             {!doneTab ? (<>
               {todoList.map((e, i) => {
                 const n = today(), head = (x: Entry) => (!x.s ? "날짜 없음" : x.s < n ? "지난 할일" : x.s == n ? "오늘" : x.s == plus(n, 1) ? "내일" : (x.s.slice(0, 4) != n.slice(0, 4) ? `${x.s.slice(0, 4)}년 ` : "") + longDay(x.s));
@@ -642,18 +668,17 @@ function Home() {
             </>)}
           </View>
         ) : (<>
-        {tagList.length > 0 && (
-          <Bar style={{ marginHorizontal: 12, marginVertical: 8 }}>
-            {[["", "전체"], ...tagList.map((g) => [g, g])].map(([g, l]) => {
-              const on = g ? g == tag : !tag;
-              return (
-                <Pressable key={g || "*"} onPress={() => setTag(g == tag || !g ? null : g)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  style={{ flexGrow: 1, minHeight: 40, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", backgroundColor: g ? back(g, cur.slice(0, 7) + "-31") : t.soft, borderBottomWidth: on ? 4 : 0, borderColor: t.ink }}>
-                  <T style={{ fontSize: 14, fontFamily: on ? FONT.bold : FONT.reg }}>{l}</T>
-                </Pressable>
-              );
-            })}
-          </Bar>
+        {/* project names stay out of sight: only the ones picked in the search show, as small chips */}
+        {tagSel.length > 0 && !searching && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginHorizontal: 12, marginVertical: 8 }}>
+            {tagSel.map((g) => (
+              <Pressable key={g} onPress={() => flipTag(g)} accessibilityRole="button" accessibilityLabel={`${g} 필터 해제`}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: back(g, cur.slice(0, 7) + "-31") }}>
+                <T style={{ fontSize: 13, fontFamily: FONT.semi }}>{g}</T>
+                <T style={{ fontSize: 12, color: t.sub }}>✕</T>
+              </Pressable>
+            ))}
+          </View>
         )}
         {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
         {!signed && !G.googleReady() && <Note t={t}>지금은 구글 캘린더를 연결할 수 없어요.</Note>}
@@ -694,7 +719,7 @@ function Home() {
           {/* the empty space under the day's entries: pressed or held, it pastes there */}
           <Pressable onPress={() => clip && setHold({ day: sel })} onLongPress={() => setHold({ day: sel })} delayLongPress={420} accessibilityRole="button" accessibilityLabel={clip ? "이 날짜에 붙여넣기" : "빈 칸"}
             style={{ minHeight: 64, paddingVertical: 12, ...(Platform.OS == "web" ? { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } : null) } as any}>
-            {!dayList.length && <T style={{ color: t.sub, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
+            {!dayList.length && <T style={{ color: t.sub, fontSize: 15 }}>{tagSel.length ? `${tagLab} 일정 없음` : "일정 없음"}</T>}
           </Pressable>
         </View>
 
@@ -1159,7 +1184,7 @@ function Home() {
           </View>
           <ScrollView>
             {dayList.map((e) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
-            {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
+            {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tagSel.length ? `${tagLab} 일정 없음` : "일정 없음"}</T>}
           </ScrollView>
           <Fab label="이 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
         </View>
