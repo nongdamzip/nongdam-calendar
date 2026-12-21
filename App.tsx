@@ -505,7 +505,7 @@ function Home() {
 
         {/* the picked day (today at first), under the month */}
         <View style={{ paddingHorizontal: 12, paddingTop: 20 }}>
-          <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>{sel == now ? "오늘 · " + longDay(sel) : longDay(sel)}</T>
+          <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>{longDay(sel)}</T>
           {dayList.map((e) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />)}
           {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
         </View>
