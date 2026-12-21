@@ -76,6 +76,16 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
       }).catch(() => {});
   }, [open, x]);
 
+  // a new start time takes the end along, keeping how long it was (an hour when that was nothing)
+  const moveStart = (v: string) => {
+    const m = (x: string) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
+    let len = m(et) - m(st);
+    if (len <= 0) len += 1440;
+    if (len <= 0 || len >= 1440) len = 60;
+    const e = (m(v) + len) % 1440;
+    setSt(v);
+    setEt(`${String(Math.floor(e / 60)).padStart(2, "0")}:${String(e % 60).padStart(2, "0")}`);
+  };
   const pickKind = (k: Kind) => {
     setKind(k);
     if (!x) { setAll(true); setPriv(k == "todo"); }
@@ -232,7 +242,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   {!isTodo && <Check label="종일" value={all} set={setAll} />}
                   {!isTodo && !all && (
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={setSt} /></View>
+                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={moveStart} /></View>
                       <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} onChange={setEt} /></View>
                     </View>
                   )}
