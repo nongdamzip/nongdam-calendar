@@ -1,0 +1,14 @@
+# Type-checks the Home Screen widgets' Swift against the iOS SDK, in a few minutes, before a long app build.
+name: Widget check
+on:
+  push:
+    paths: ["targets/**", ".github/workflows/widget-check.yml"]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - name: Type-check
+        run: xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 5 -target arm64-apple-ios17.0-simulator targets/widget/*.swift
