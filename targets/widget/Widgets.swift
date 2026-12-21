@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -7,7 +8,7 @@ let SHARES = "https://firestore.googleapis.com/v1/projects/nongdam-calender/data
 
 struct Item: Codable {
   var k: String?; var n: String?; var t: String?; var s: String?; var f: String?
-  var st: String?; var et: String?; var d: Int?; var h: Int?; var b: Int?; var c: String?; var note: String?
+  var st: String?; var et: String?; var d: Int?; var h: Int?; var b: Int?; var c: String?; var note: String?; var i: String?
   var kind: String { k ?? "event" }
   var name: String { n ?? "" }
   var tag: String { t ?? "" }
@@ -60,6 +61,7 @@ struct Provider: TimelineProvider {
 // ---- dates ----
 let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "ko_KR"); c.firstWeekday = 1; return c }()
 let WD = Array("일월화수목금토").map(String.init)
+let MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 func key(_ d: Date) -> String { let c = cal.dateComponents([.year, .month, .day], from: d); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }
 func md(_ k: String) -> String { k.count == 10 ? "\(Int(k.dropFirst(5).prefix(2)) ?? 0)/\(Int(k.suffix(2)) ?? 0)" : k }
 func dayOf(_ k: String) -> Date? {
@@ -67,156 +69,248 @@ func dayOf(_ k: String) -> Date? {
   return p.count == 3 ? cal.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
 }
 func wdOf(_ k: String) -> Int { dayOf(k).map { cal.component(.weekday, from: $0) - 1 } ?? 0 }
+func hm(_ d: Date) -> String { let c = cal.dateComponents([.hour, .minute], from: d); return String(format: "%02d:%02d", c.hour!, c.minute!) }
 
-// ---- the app's colours (src/lib/theme.ts), light and dark ----
+// ---- the colours of the app and of its Claude widget, light and dark ----
 func ui(_ h: String) -> UIColor {
   let v = UInt64(h.dropFirst(), radix: 16) ?? 0
   return UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
 }
 func dyn(_ l: String, _ d: String) -> Color { Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(d) : ui(l) }) }
-func isDark(_ h: String) -> Bool {
-  let v = UInt64(h.dropFirst(), radix: 16) ?? 0
-  return Double((v >> 16) & 255) * 0.3 + Double((v >> 8) & 255) * 0.59 + Double(v & 255) * 0.11 < 135
+func rgb(_ h: String) -> [Double] { let v = UInt64(h.dropFirst(), radix: 16) ?? 0; return [Double((v >> 16) & 255), Double((v >> 8) & 255), Double(v & 255)] }
+func isDark(_ h: String) -> Bool { let c = rgb(h); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 135 }
+func mix(_ a: String, _ b: String, _ t: Double) -> String {
+  let x = rgb(a), y = rgb(b)
+  return "#" + (0..<3).map { String(format: "%02x", Int((x[$0] * t + y[$0] * (1 - t)).rounded())) }.joined()
 }
-let BG = dyn("#fbfaf5", "#17181d"), INK = dyn("#1d1d1b", "#f0ecdf"), SUB = dyn("#625f55", "#a9a598"), HAIR = dyn("#e4e0d3", "#303138")
-let RED = dyn("#b83a22", "#ff8d75"), BLUE = dyn("#34549f", "#9db5f2"), NOBG = dyn("#dad5c3", "#3a3b42"), SUN = Color(uiColor: ui("#efdc6c"))
-let PAL = [dyn("#5145a3", "#b9b0f0"), dyn("#ac3a22", "#ff9c86"), dyn("#56640f", "#c6d26a"), dyn("#963a5c", "#eaa9c0"), dyn("#2f529f", "#9db5f2"), dyn("#75600c", "#e8d66e")]
-let BAND = [dyn("#b9b1e4", "#4c4585"), dyn("#f59a87", "#8c3d2c"), dyn("#cad573", "#57621f"), dyn("#e2b0c2", "#7b3f56"), dyn("#a5bcec", "#34508f"), dyn("#eedf82", "#6b5c18")]
+let BG = dyn("#FBFAF5", "#17171A"), INK = dyn("#1D1D1B", "#F2F0E8"), GRAY = INK.opacity(0.7), MUTED = INK.opacity(0.62)
+let RED = dyn("#A8321F", "#FF9C86"), ACC = dyn("#5145A3", "#B9B0F0"), NOBG = dyn("#dad5c3", "#3a3b42"), SUN = Color(uiColor: ui("#EFDC6C"))
+let PAL = [dyn("#5145A3", "#B9B0F0"), dyn("#AC3A22", "#FF9C86"), dyn("#56640F", "#C6D26A"), dyn("#963A5C", "#EAA9C0"), dyn("#2F529F", "#9DB5F2"), dyn("#75600C", "#E8D66E")]
+let BAND = [dyn("#B9B1E4", "#4C4585"), dyn("#F59A87", "#8C3D2C"), dyn("#CAD573", "#57621F"), dyn("#E2B0C2", "#7B3F56"), dyn("#A5BCEC", "#34508F"), dyn("#EEDF82", "#6B5C18")]
 let ROSE = PAL[3]
+let E: CGFloat = 11 // every item's text
 
 func slot(_ tag: String, _ slots: [String: Int]) -> Int { (slots[tag] ?? tag.unicodeScalars.reduce(0) { $0 + Int($1.value) }) % 6 }
 
-struct Look { let bg: Color?; let fg: Color; let tag: Color }
+/// the app's colours: an own colour (from Google) first, then the project's, then the plain band
+struct Look { let bg: Color?; let fg: Color }
 func look(_ x: Item, _ slots: [String: Int]) -> Look {
-  let tagc = x.tag.isEmpty ? INK : PAL[slot(x.tag, slots)]
-  if x.h == 1 { return Look(bg: nil, fg: x.isBday ? ROSE : RED, tag: tagc) }
-  if x.kind == "ann" { return Look(bg: nil, fg: ROSE, tag: tagc) }
-  if x.kind == "todo" { return Look(bg: nil, fg: x.done ? SUB : INK, tag: tagc) }
-  if let c = x.c, c.count == 7 {
-    let fg = isDark(c) ? Color.white : Color(uiColor: ui("#1d1d1b"))
-    return Look(bg: Color(uiColor: ui(c)), fg: fg, tag: fg)
-  }
-  if !x.tag.isEmpty { return Look(bg: BAND[slot(x.tag, slots)], fg: INK, tag: PAL[slot(x.tag, slots)]) }
-  return Look(bg: NOBG, fg: INK, tag: INK)
+  if x.h == 1 { return Look(bg: nil, fg: x.isBday ? ROSE : RED) }
+  if x.kind == "todo" { return Look(bg: nil, fg: INK) }
+  if let c = x.c, c.count == 7 { return Look(bg: Color(uiColor: ui(c)), fg: isDark(c) ? .white : Color(uiColor: ui("#1d1d1b"))) }
+  return Look(bg: x.tag.isEmpty ? NOBG : BAND[slot(x.tag, slots)], fg: INK)
 }
-/// project, then name, as the month in the app writes them
-func label(_ x: Item, _ lk: Look) -> Text {
-  let pre = x.kind == "todo" ? (x.done ? "☑ " : "☐ ") : ""
-  let tag = x.tag.isEmpty ? Text("") : Text(x.tag + " ").fontWeight(.bold).foregroundColor(lk.tag)
-  let t = Text(pre).foregroundColor(lk.fg) + tag + Text(x.name).foregroundColor(lk.fg)
-  return x.done ? t.strikethrough() : t
+/// the line of a range, or a project's name with no band under it
+func lineInk(_ x: Item, _ slots: [String: Int]) -> Color {
+  if let c = x.c, c.count == 7 { return dyn(mix(c, "#1d1d1b", 0.62), mix(c, "#f0ecdf", 0.62)) }
+  return x.tag.isEmpty ? INK : PAL[slot(x.tag, slots)]
 }
-func rank(_ x: Item) -> Int {
-  switch x.kind {
-  case "range": return 0
-  case "ann": return 1
-  case "todo": return 4
-  default: return x.h == 1 ? 1 : (x.timed ? 3 : 2)
-  }
-}
+func ord(_ x: Item) -> Int { x.kind == "ann" ? -1 : x.kind == "todo" ? 1 : x.kind == "range" ? 2 : 0 }
 func order(_ a: Item, _ b: Item) -> Bool {
-  if rank(a) != rank(b) { return rank(a) < rank(b) }
-  if a.kind == "range" && a.start != b.start { return a.start < b.start }
-  if a.kind == "range" && a.end != b.end { return a.end > b.end }
+  if ord(a) != ord(b) { return ord(a) < ord(b) }
+  if a.timed != b.timed { return !a.timed }
   return (a.st ?? "") < (b.st ?? "")
 }
-func empty(_ feed: Feed?) -> some View {
-  VStack(spacing: 4) {
-    Text(feed == nil ? "NongdamTime 앱을 한 번 열어줘" : "다가오는 일정 없음").font(.system(size: 14, weight: .semibold)).foregroundColor(INK)
-    Text(feed == nil ? "앱이 일정을 위젯에 넣어줘" : "앱에서 일정을 넣어봐").font(.system(size: 12)).foregroundColor(SUB)
-  }.frame(maxWidth: .infinity, maxHeight: .infinity)
+
+// ---- what the buttons do: they run in the widget, and WidgetKit draws it again after ----
+let shelf = UserDefaults(suiteName: GROUP)
+struct MonthStep: AppIntent {
+  static var title: LocalizedStringResource = "달 넘기기"
+  @Parameter(title: "by") var by: Int
+  init() {}
+  init(by: Int) { self.by = by }
+  func perform() async throws -> some IntentResult {
+    let v = by == 0 ? 0 : max(-1, min(2, (shelf?.integer(forKey: "view") ?? 0) + by))
+    shelf?.set(v, forKey: "view")
+    return .result()
+  }
+}
+struct Refresh: AppIntent {
+  static var title: LocalizedStringResource = "새로고침"
+  func perform() async throws -> some IntentResult { .result() }
+}
+/// tick or untick a to-do: shown at once, and written for the app beside the feed (checks/<code>), as the Claude widget does
+struct Tick: AppIntent {
+  static var title: LocalizedStringResource = "할일 체크"
+  @Parameter(title: "id") var id: String
+  init() {}
+  init(id: String) { self.id = id }
+  func perform() async throws -> some IntentResult {
+    var ticks = (shelf?.dictionary(forKey: "ticks") as? [String: String]) ?? [:]
+    let v = ticks[id] == "1" ? "0" : "1"
+    ticks[id] = v
+    shelf?.set(ticks, forKey: "ticks")
+    if let code = shelf?.string(forKey: "code"), !code.isEmpty,
+       let url = URL(string: SHARES.replacingOccurrences(of: "/shares/", with: "/checks/") + code + "?updateMask.fieldPaths=" + id) {
+      var req = URLRequest(url: url)
+      req.httpMethod = "PATCH"
+      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      req.httpBody = try? JSONSerialization.data(withJSONObject: ["fields": [id: ["stringValue": v]]])
+      _ = try? await URLSession.shared.data(for: req)
+    }
+    return .result()
+  }
+}
+func ticked(_ x: Item) -> Bool { guard let i = x.i else { return false }; return (shelf?.dictionary(forKey: "ticks") as? [String: String])?[i] == "1" }
+
+func round(_ icon: String, _ intent: some AppIntent, hidden: Bool = false) -> some View {
+  Button(intent: intent) { Image(systemName: icon).font(.system(size: 17)).foregroundColor(GRAY).frame(width: 32, height: 32) }
+    .buttonStyle(.plain).opacity(hidden ? 0 : 1).disabled(hidden)
 }
 
-// ---- the month ----
+// ---- the month, as the Claude widget drew it: laid out 3/2 as large and drawn at 2/3 ----
 struct Day { let key: String; let n: Int; let inMonth: Bool; let wd: Int }
-func monthOf(_ now: Date) -> [[Day]] {
-  let m = cal.dateComponents([.year, .month], from: now)
+func monthOf(_ d: Date) -> [[Day]] {
+  let m = cal.dateComponents([.year, .month], from: d)
   let first = cal.date(from: m)!, lead = cal.component(.weekday, from: first) - 1
   let start = cal.date(byAdding: .day, value: -lead, to: first)!, count = cal.range(of: .day, in: .month, for: first)!.count
   return (0..<Int(ceil(Double(lead + count) / 7))).map { w in
     (0..<7).map { i in
-      let d = cal.date(byAdding: .day, value: w * 7 + i, to: start)!
-      return Day(key: key(d), n: cal.component(.day, from: d), inMonth: cal.component(.month, from: d) == m.month, wd: i)
+      let x = cal.date(byAdding: .day, value: w * 7 + i, to: start)!
+      return Day(key: key(x), n: cal.component(.day, from: x), inMonth: cal.component(.month, from: x) == m.month, wd: i)
     }
   }
 }
 
 struct MonthView: View {
   let e: Entry
-  let FS: CGFloat = 9.5
+  let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 16, RH: CGFloat = 19, MH: CGFloat = 13, RL: CGFloat = 19, wdH: CGFloat = 20
   var body: some View {
-    GeometryReader { g in grid(g.size) }.padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 6)
+    GeometryReader { g in month(g.size) }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
   }
-  func grid(_ size: CGSize) -> some View {
-    let now = e.date, today = key(now), weeks = monthOf(now), items = e.feed?.items ?? [], slots = e.feed?.slots ?? [:]
-    let m = cal.dateComponents([.year, .month, .day, .weekday], from: now)
-    let headH: CGFloat = 22, wdH: CGFloat = 15, cw = size.width / 7
-    let rowH = (size.height - headH - wdH) / CGFloat(weeks.count), lineH = FS + 3
-    let lines = max(0, Int((rowH - 0.5 - 14) / lineH))
-    return VStack(spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text("\(m.month!)월").font(.system(size: 17, weight: .bold)).foregroundColor(INK)
-        Text(String(m.year!)).font(.system(size: 11)).foregroundColor(SUB)
-        Spacer(minLength: 0)
-        Text("오늘 \(m.day!)일 \(WD[m.weekday! - 1])요일").font(.system(size: 11, weight: .medium)).foregroundColor(SUB)
-      }.padding(.horizontal, 2).frame(height: headH)
-      HStack(spacing: 0) {
-        ForEach(0..<7, id: \.self) { i in
-          Text(WD[i]).font(.system(size: 10, weight: .semibold)).foregroundColor(i == 0 ? RED : i == 6 ? BLUE : SUB)
-            .frame(width: cw, height: wdH)
+  func month(_ size: CGSize) -> some View {
+    let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
+    let mc = cal.dateComponents([.year, .month], from: shown), weeks = monthOf(shown), today = key(e.date), slots = e.feed?.slots ?? [:]
+    let headH: CGFloat = 32, W = size.width, H = size.height - headH
+    let w0 = floor(W / K), h0 = floor(H / K), cw = floor(w0 / 7)
+    let wh = floor((h0 - wdH - 2 - CGFloat(weeks.count) * 0.5) / CGFloat(weeks.count))
+    let all = (e.feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty }.sorted(by: order)
+    let maxL = max(0, Int((wh - 0.5 - DH - 2 - RH - 1 - MH - 1) / RL))
+    return VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Button(intent: MonthStep(by: 0)) {
+          Text(MON[mc.month! - 1]).font(.system(size: 20)).foregroundColor(INK).frame(width: 56, height: 32, alignment: .leading)
+        }.buttonStyle(.plain)
+        Rectangle().fill(INK).frame(height: 1.5)
+        Text("’" + String(String(mc.year!).suffix(2))).font(.system(size: 20)).foregroundColor(INK).fixedSize()
+        HStack(spacing: 0) {
+          round("chevron.left", MonthStep(by: -1), hidden: view <= -1)
+          round("chevron.right", MonthStep(by: 1), hidden: view >= 2)
+          round("arrow.clockwise", Refresh())
         }
-      }
-      ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-        VStack(spacing: 0) {
-          Rectangle().fill(HAIR).frame(height: 0.5)
+      }.frame(height: headH)
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
+          ForEach(0..<7, id: \.self) { i in
+            Text(WD[i]).font(.system(size: E)).foregroundColor(i == 0 ? RED : GRAY).frame(width: cw, height: wdH, alignment: .leading)
+          }
+        }
+        ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+          let lanes = Array(lanesOf(week, all).prefix(min(3, maxL)))
+          Rectangle().fill(MUTED).frame(width: cw * 7, height: 0.5)
           HStack(alignment: .top, spacing: 0) {
             ForEach(Array(week.enumerated()), id: \.offset) { _, day in
-              cell(day, items.filter { $0.on(day.key) }.sorted(by: order), slots, today, cw, rowH - 0.5, lines)
+              cell(day, all, lanes, slots, today, cw, wh - 0.5 - CGFloat(lanes.count) * RL)
             }
           }
-        }.frame(height: rowH)
+          ForEach(Array(lanes.enumerated()), id: \.offset) { _, lane in laneRow(week, lane, slots, cw) }
+        }
       }
+      .frame(width: cw * 7, height: h0, alignment: .topLeading)
+      .scaleEffect(K, anchor: .topLeading)
+      .frame(width: W, height: H, alignment: .topLeading)
     }
   }
-  func cell(_ day: Day, _ xs: [Item], _ slots: [String: Int], _ today: String, _ w: CGFloat, _ h: CGFloat, _ lines: Int) -> some View {
-    let more = xs.count > lines, shown = more ? Array(xs.prefix(max(lines - 1, 0))) : xs
-    let off = xs.contains { $0.h == 1 && !$0.isBday }
-    let numColor = off || day.wd == 0 ? RED : day.wd == 6 ? BLUE : INK
-    return VStack(alignment: .leading, spacing: 1) {
-      Text("\(day.n)").font(.system(size: 10, weight: day.key == today ? .bold : .medium)).foregroundColor(day.key == today ? Color(uiColor: ui("#1d1d1b")) : numColor)
-        .frame(minWidth: 15, minHeight: 12).background(day.key == today ? Capsule().fill(SUN) : nil).padding(.leading, 1).padding(.top, 1)
-      ForEach(Array(shown.enumerated()), id: \.offset) { _, x in bar(x, day, slots, w) }
-      if more && lines > 0 {
-        Text("+\(xs.count - shown.count)").font(.system(size: FS, weight: .medium)).foregroundColor(SUB).padding(.leading, 2).frame(height: FS + 2)
+  /// ranges: under the days, one lane each
+  func lanesOf(_ week: [Day], _ all: [Item]) -> [[Item]] {
+    let a = week[0].key, z = week[6].key
+    var ls: [[Item]] = []
+    for x in all.filter({ $0.kind == "range" && $0.start <= z && $0.end >= a }).sorted(by: { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }) {
+      if let i = ls.firstIndex(where: { $0.allSatisfy { $0.end < x.start || $0.start > x.end } }) { ls[i].append(x) } else { ls.append([x]) }
+    }
+    return ls
+  }
+  /// the name where it starts, a line on, an arrow where it ends
+  func laneRow(_ week: [Day], _ lane: [Item], _ slots: [String: Int], _ cw: CGFloat) -> some View {
+    let a = week[0].key, z = week[6].key
+    var at = 0
+    let parts: [(Item, Int, Int, Int)] = lane.sorted { $0.start < $1.start }.map { x in
+      let from = week.firstIndex { $0.key >= x.start } ?? 0, to = week.lastIndex { $0.key <= x.end } ?? 6
+      defer { at = to + 1 }
+      return (x, from - at, from, to)
+    }
+    return HStack(spacing: 0) {
+      ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
+        let (x, gap, from, to) = p, span = CGFloat(to - from + 1), c = lineInk(x, slots), pad = CGFloat(gap) * cw
+        HStack(spacing: 3) {
+          if x.start >= a {
+            Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1)
+              .fixedSize().frame(maxWidth: max(0, span * cw - 26), alignment: .leading).clipped().layoutPriority(1)
+          }
+          if x.end <= z {
+            ZStack(alignment: .trailing) {
+              Rectangle().fill(c).frame(height: 1.5)
+              Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 6, y: 4.5)); p.addLine(to: CGPoint(x: 0, y: 9)) }
+                .stroke(c, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).frame(width: 6, height: 9)
+            }.frame(height: 10)
+          } else {
+            Rectangle().fill(c).frame(height: 1.5)
+          }
+        }
+        .padding(.leading, pad + 2).padding(.trailing, 2)
+        .frame(width: pad + span * cw)
       }
       Spacer(minLength: 0)
-    }.frame(width: w, height: h, alignment: .topLeading).opacity(day.inMonth ? 1 : 0.4)
+    }.frame(width: cw * 7, height: RL, alignment: .leading)
   }
-  /// one line of a day: cut where the cell ends, with no "…", so as much of the name shows as fits
-  func bar(_ x: Item, _ day: Day, _ slots: [String: Int], _ w: CGFloat) -> some View {
-    let lk = look(x, slots), range = x.kind == "range", goesOn = range && x.start < day.key && day.wd != 0
-    let gap: CGFloat = range ? 0 : 1
-    return (goesOn ? Text(" ") : label(x, lk)).font(.system(size: FS, weight: .medium)).lineLimit(1).fixedSize()
-      .padding(.leading, lk.bg == nil ? 1 : 2)
-      .frame(width: w - gap, height: FS + 2, alignment: .leading)
-      .background(lk.bg ?? Color.clear).clipped()
-      .frame(width: w, alignment: .leading)
+  func cell(_ day: Day, _ all: [Item], _ lanes: [[Item]], _ slots: [String: Int], _ today: String, _ cw: CGFloat, _ ch: CGFloat) -> some View {
+    let f = max(0, Int((ch - DH - 2 - MH - 1) / (RH + 1)))
+    let on = all.filter { $0.kind != "range" && $0.on(day.key) }
+    let laid = Set(lanes.flatMap { $0 }.map { $0.start + $0.end + $0.name })
+    let extra = all.filter { $0.kind == "range" && $0.on(day.key) && !laid.contains($0.start + $0.end + $0.name) }.count
+    let n = min(f, on.count), more = on.count > n || extra > 0
+    let red = day.wd == 0 || on.contains { $0.h == 1 && !$0.isBday }
+    let num = String(format: "%02d", day.n)
+    return VStack(alignment: .leading, spacing: 1) {
+      if day.key == today {
+        ZStack {
+          Circle().fill(SUN).frame(width: 20, height: 20)
+          Text(num).font(.system(size: E, weight: .bold, design: .monospaced)).foregroundColor(Color(uiColor: ui("#1D1D1B")))
+        }.frame(width: 22, height: DH)
+      } else {
+        Text(num).font(.system(size: E, design: .monospaced)).foregroundColor(!day.inMonth ? MUTED : red ? RED : INK).frame(width: 24, height: DH)
+      }
+      ForEach(Array(on.prefix(n).enumerated()), id: \.offset) { _, x in line(x, slots, cw) }
+      Spacer(minLength: 0)
+      Text("…").font(.system(size: E)).foregroundColor(GRAY).frame(width: cw, height: MH, alignment: .trailing).opacity(more ? 1 : 0)
+    }.frame(width: cw, height: ch, alignment: .topLeading)
+  }
+  /// as in the app, the name runs on to the cell's edge: as many letters as the band holds, with no "…"
+  func line(_ x: Item, _ slots: [String: Int], _ cw: CGFloat) -> some View {
+    let o = look(x, slots), mark = x.kind == "todo" ? (ticked(x) ? "☑ " : "☐ ") : x.kind == "event" && x.timed ? "· " : ""
+    return Text(mark + (x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
+      .padding(.leading, 2)
+      .frame(width: cw, height: RH, alignment: .leading)
+      .background(o.bg ?? Color.clear).clipped()
   }
 }
 
-// ---- what is coming up ----
+// ---- what is coming up, as the Claude list widget drew it ----
 struct Row { let item: Item; let day: String }
-func upcoming(_ feed: Feed?, _ today: String) -> [Row] {
-  (feed?.items ?? []).filter { $0.end >= today && !$0.done }
+/// what is still ahead, by day: a range under way stands at today, a timed event goes once it ends
+func ahead(_ feed: Feed?, _ now: Date) -> [Row] {
+  let today = key(now), t = hm(now)
+  return (feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty && $0.end >= today }
     .map { Row(item: $0, day: max($0.start, today)) }
+    .filter { !($0.day == today && $0.item.kind == "event" && $0.item.timed && ($0.item.et ?? "99") <= t && $0.item.end == $0.item.start) }
     .sorted { $0.day != $1.day ? $0.day < $1.day : order($0.item, $1.item) }
 }
-func when(_ x: Item) -> String {
+func detail(_ x: Item) -> String {
   switch x.kind {
-  case "range": return "~" + md(x.end)
+  case "range": return md(x.end) + "까지"
   case "todo": return "할일"
   case "ann": return (x.note ?? "").isEmpty ? "기념일" : x.note!
-  default: return x.h == 1 ? "" : x.timed ? (x.st ?? "") : "종일"
+  default: return x.h == 1 ? (x.name.contains("생일") ? "생일" : "휴일") : x.timed ? (x.st ?? "") + "–" + (x.et ?? "") : "종일"
   }
 }
 
@@ -224,57 +318,60 @@ struct ListView: View {
   let e: Entry
   let large: Bool
   var body: some View {
-    GeometryReader { g in content(g.size) }.padding(.horizontal, 12).padding(.vertical, 12)
+    GeometryReader { g in content(g.size) }.padding(16)
   }
   func content(_ size: CGSize) -> some View {
     let today = key(e.date), m = cal.dateComponents([.month, .day, .weekday], from: e.date), slots = e.feed?.slots ?? [:]
-    let headH: CGFloat = large ? 44 : 0, rowH: CGFloat = 26
-    let rows = Array(upcoming(e.feed, today).prefix(max(1, Int((size.height - headH) / rowH))))
-    let mast = VStack(alignment: .leading, spacing: 0) {
-      Text("\(m.day!)").font(.system(size: 34, weight: .light)).foregroundColor(INK).monospacedDigit()
-      Text("\(WD[m.weekday! - 1])요일").font(.system(size: 13, weight: .semibold)).foregroundColor(INK)
-      Text("\(m.month!)월").font(.system(size: 11)).foregroundColor(SUB)
-    }
-    let list = VStack(alignment: .leading, spacing: 2) {
-      if rows.isEmpty { empty(e.feed) }
+    let head: CGFloat = large ? 60 : 40, big: CGFloat = large ? 48 : 34
+    let room = size.height - head - 8, fit = max(1, min(large ? 11 : 3, Int(room / 40))), rowH = max(36, floor(room / CGFloat(fit))) - 2
+    let all = ahead(e.feed, e.date), rows = Array(all.prefix(max(1, Int((room + 2) / (rowH + 2)))))
+    return VStack(alignment: .leading, spacing: 2) {
+      ZStack(alignment: .topTrailing) {
+        HStack(spacing: 10) {
+          Text("\(m.day!)").font(.system(size: big)).foregroundColor(INK).fixedSize()
+          Rectangle().fill(INK).frame(minWidth: 12, maxWidth: .infinity).frame(height: 2)
+          VStack(alignment: .trailing, spacing: 0) {
+            Text("\(m.month!)월").font(.system(size: 13)).foregroundColor(GRAY).fixedSize()
+            Text("\(WD[m.weekday! - 1])요일").font(.system(size: 15, weight: .semibold)).foregroundColor(INK).fixedSize()
+          }
+        }.padding(.trailing, 32).frame(height: head)
+        HStack { round("arrow.clockwise", Refresh()) }.frame(height: head)
+      }
+      if rows.isEmpty {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(e.feed == nil ? "앱을 한 번 열어줘" : "다가오는 일정 없음").font(.system(size: 17, weight: .semibold)).foregroundColor(INK)
+          Text(e.feed == nil ? "NongdamTime 앱이 일정을 넣어줘" : "앱에서 일정을 넣어봐").font(.system(size: 13)).foregroundColor(GRAY)
+        }.padding(.top, 8)
+      }
       ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
-        row(r, i == 0 || rows[i - 1].day != r.day, today, slots).frame(height: rowH - 2)
+        row(r, i == 0 || rows[i - 1].day != r.day, i == 0, today, slots, rowH)
       }
       Spacer(minLength: 0)
     }
-    return Group {
-      if large {
-        VStack(alignment: .leading, spacing: 0) {
-          HStack(alignment: .lastTextBaseline, spacing: 8) {
-            Text("\(m.day!)").font(.system(size: 34, weight: .light)).foregroundColor(INK).monospacedDigit()
-            Rectangle().fill(INK).frame(height: 2).padding(.bottom, 8)
-            VStack(alignment: .trailing, spacing: 0) {
-              Text("\(m.month!)월").font(.system(size: 11)).foregroundColor(SUB)
-              Text("\(WD[m.weekday! - 1])요일").font(.system(size: 13, weight: .semibold)).foregroundColor(INK)
-            }
-          }.frame(height: headH, alignment: .top)
-          list
-        }
-      } else {
-        HStack(alignment: .top, spacing: 10) { mast.frame(width: 52, alignment: .leading); list }
-      }
-    }
   }
-  func row(_ r: Row, _ first: Bool, _ today: String, _ slots: [String: Int]) -> some View {
-    let x = r.item, lk = look(x, slots), w = when(x)
-    let dayText = r.day == today ? "오늘" : md(r.day)
-    return HStack(spacing: 6) {
-      Text(first ? dayText : "").font(.system(size: 11, weight: .semibold)).foregroundColor(r.day == today ? PAL[0] : SUB).monospacedDigit()
-        .frame(width: 40, alignment: .leading)
-      HStack(spacing: 4) {
-        label(x, lk).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
-          .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
-        if !w.isEmpty { Text(w).font(.system(size: 11)).foregroundColor(lk.fg).monospacedDigit().lineLimit(1).fixedSize() }
+  func row(_ r: Row, _ first: Bool, _ next: Bool, _ today: String, _ slots: [String: Int], _ h: CGFloat) -> some View {
+    let x = r.item, o = look(x, slots), done = x.kind == "todo" && ticked(x)
+    let day = r.day == today ? "오늘" : md(r.day)
+    return HStack(spacing: 8) {
+      Text(large ? day + " " + WD[wdOf(r.day)] : day).font(.system(size: E, weight: .semibold)).monospacedDigit().foregroundColor(next ? ACC : INK)
+        .lineLimit(1).frame(width: large ? 56 : 40, alignment: .leading).opacity(first ? 1 : 0)
+      if x.kind == "todo", let i = x.i {
+        Button(intent: Tick(id: i)) {
+          Image(systemName: done ? "checkmark.square" : "square").font(.system(size: 17)).foregroundColor(done ? ACC : GRAY).frame(width: 34, height: 34)
+        }.buttonStyle(.plain)
       }
-      .padding(.horizontal, lk.bg == nil ? 2 : 6)
-      .frame(maxHeight: .infinity)
-      .background(lk.bg ?? Color.clear)
-    }
+      HStack(spacing: 6) {
+        if !x.tag.isEmpty {
+          Text(x.tag).font(.system(size: E, weight: .bold)).foregroundColor(o.bg != nil ? o.fg : lineInk(x, slots)).lineLimit(1).fixedSize()
+        }
+        Text(x.name).font(.system(size: E, weight: .semibold)).foregroundColor(done ? GRAY : o.fg).lineLimit(1).fixedSize()
+          .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
+        Text(done ? "끝냄" : detail(x)).font(.system(size: E)).monospacedDigit().foregroundColor(done ? GRAY : o.fg).lineLimit(1).fixedSize()
+      }
+      .padding(.horizontal, 6)
+      .frame(height: max(32, h - 2))
+      .background(o.bg ?? Color.clear)
+    }.frame(height: h)
   }
 }
 
