@@ -404,7 +404,7 @@ function Home() {
           </Bar>
         )}
         {tag && <Btn kind="line" label={`${tag} 일정 공유`} onPress={openShare} style={{ marginHorizontal: 12, marginBottom: 12 }} textStyle={{ fontFamily: FONT.bold }} />}
-        {!signed && !G.googleReady() && <Note t={t}>구글 캘린더 연결은 아직 설정 전이야 (README 참고). 지금은 일정·할일·기념일을 앱에 저장해.</Note>}
+        {!signed && !G.googleReady() && <Note t={t}>지금은 구글 캘린더를 연결할 수 없어. 일정·할일·기념일은 앱에 저장돼.</Note>}
         {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
         {/* the account has a Google calendar, connected on another device: one tap connects it here too */}
         {!!acct.me && !signed && !!saved.google.email && G.googleReady() && (Platform.OS == "web" || !!req) && (
@@ -566,7 +566,7 @@ function Home() {
           {acct.me ? (
             <>
               <T style={{ fontSize: 15 }}>아이디 <T style={{ fontFamily: FONT.mono }}>{acct.me}</T></T>
-              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"일정·할일·구간·기념일이 이 계정에 저장돼. 다른 기기에서 같은 아이디로 로그인하면 같은 달력이야.\n구글 캘린더는 따로 연결하면 같이 보여."}</T>
+              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"일정·할일·기념일이 이 계정에 저장돼. 다른 기기에서 같은 아이디로 로그인하면 같은 달력이 보여."}</T>
               <Btn kind="danger" label={acct.arm ? "정말 로그아웃할까? (이 기기에서만 지워져)" : "로그아웃"} disabled={acct.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
                 try { await SP.logOut(); accDone("로그아웃했어."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "인터넷 연결을 확인하고 다시 해줘. (" + (e?.message || e) + ")" })); }
@@ -575,7 +575,7 @@ function Home() {
                 <Btn label="계정 삭제" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ color: t.sub, fontSize: 14 }} onPress={() => setAcct({ ...acct, del: true, pw: "", msg: "" })} />
               ) : (
                 <>
-                  <T style={{ fontSize: 13, color: t.red, lineHeight: 19 }}>{"계정과 계정에 저장된 일정·할일·구간·기념일, 공유 페이지와 위젯, 내가 만든 공유 캘린더가 모두 지워지고 되돌릴 수 없어. 구글 캘린더의 일정은 구글에 그대로 남아.\n지우려면 비밀번호를 한 번 더 넣어줘."}</T>
+                  <T style={{ fontSize: 13, color: t.red, lineHeight: 19 }}>{"계정과 저장된 일정·할일·기념일, 공유 페이지, 내가 만든 공유 캘린더가 모두 지워지고 되돌릴 수 없어. 구글 캘린더 일정은 그대로 남아. 비밀번호를 한 번 더 넣어줘."}</T>
                   <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
                     style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
                   <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -595,7 +595,7 @@ function Home() {
             </>
           ) : (
             <>
-              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"처음이면 아이디 만들기: 지금 이 기기에 있는 일정이 그대로 계정으로 옮겨가. (위젯을 쓰는 폰에서 먼저 만들어줘.)\n이미 있으면 로그인: 이 기기에 있는 건 계정에 더해져.\n비밀번호는 찾을 수 없으니 잘 기억해줘."}</T>
+              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"아이디를 만들거나 로그인하면 이 기기의 일정이 계정에 저장돼. 비밀번호는 찾을 수 없으니 잘 기억해줘."}</T>
               <TextInput value={acct.id} onChangeText={(v) => setAcct({ ...acct, id: v.toLowerCase().replace(/\s/g, ""), msg: "" })} placeholder="아이디 (영어·숫자 4~20글자)" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username"
                 style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
               <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호 (6글자 이상)" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
@@ -625,7 +625,7 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setLnk({ ...lnk, open: false })} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>다른 기기에서도 쓰기</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"이 링크를 컴퓨터나 다른 폰에서 열면 같은 달력이 돼. 어디서 고쳐도 서로 맞춰져.\n링크를 아는 사람은 일정을 보고 고칠 수 있으니 내 기기에만 보내줘. 구글 캘린더 일정은 그 기기에서 구글 연결을 한 번 더 해줘."}</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"이 링크를 다른 기기에서 열면 같은 달력을 쓸 수 있어. 링크를 아는 사람은 일정을 보고 고칠 수 있으니 내 기기에서만 열어줘."}</T>
           {SP.linkInfo.code ? (
             <>
               <T selectable style={{ fontSize: 16, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{SP.linkInfo.code.match(/.{4}/g)!.join(" ")}</T>
@@ -637,7 +637,7 @@ function Home() {
           ) : (
             <T style={{ fontSize: 14, color: t.sub }}>준비하는 중…</T>
           )}
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>다른 기기의 코드가 있으면 여기에 넣어줘. 이 기기 것도 그쪽에 합쳐져.</T>
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>다른 기기의 코드가 있으면 여기에 넣어줘.</T>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TextInput value={lnk.text} onChangeText={(v) => setLnk({ ...lnk, text: v, msg: "" })} placeholder="코드 또는 링크" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false}
               style={{ flex: 1, minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.mono }} />
@@ -657,7 +657,7 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setWid({ ...wid, open: false })} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>위젯 연결</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯이 앞으로 두 달 치 일정·할일·구간·기념일을 읽어가는 코드야. 앱을 열 때마다 위젯 내용도 새로 보내.\n코드를 아는 사람은 그 내용을 볼 수 있으니 위젯을 만들 때만 써줘."}</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯이 일정을 읽어가는 코드야. 코드를 아는 사람은 일정을 볼 수 있으니 다른 사람에게 보내지 마."}</T>
           {saved.widget ? (
             <>
               <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
@@ -666,7 +666,7 @@ function Home() {
                 <Btn kind="danger" label={wid.arm ? "정말 끌까?" : "연결 끊기"} disabled={wid.busy} onPress={async () => {
                   if (!wid.arm) return setWid({ ...wid, arm: true });
                   setWid({ ...wid, busy: true });
-                  try { await SP.closeWidget(); setWid({ open: true, busy: false, arm: false, msg: "끊었어. 위젯에는 더 이상 이 폰의 할일이 안 나와." }); }
+                  try { await SP.closeWidget(); setWid({ open: true, busy: false, arm: false, msg: "끊었어. 위젯에 더 이상 일정이 나오지 않아." }); }
                   catch (e: any) { setWid({ ...wid, busy: false, arm: false, msg: e?.message || "끊지 못했어." }); }
                 }} />
               </View>
@@ -719,7 +719,7 @@ function Home() {
               i.click();
             }} />
           )}
-          <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder={"한 줄에 하나씩\n12/23 최민진 생일\n12/29 박예송 생일 1992\n음 8/15 할머니 생신"} placeholderTextColor={t.sub} autoCorrect={false}
+          <TextInput multiline value={imp.text} onChangeText={(v) => setImp({ ...imp, text: v, msg: "" })} placeholder="여기에 붙여넣기" placeholderTextColor={t.sub} autoCorrect={false}
             style={{ minHeight: 160, maxHeight: 320, fontSize: 15, lineHeight: 22, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, padding: 12, fontFamily: FONT.reg, textAlignVertical: "top" }} />
           {!!imp.msg && <T style={{ fontSize: 14, color: t.blue }}>{imp.msg}</T>}
           <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
@@ -758,7 +758,7 @@ function Home() {
             <T style={{ fontSize: 28, letterSpacing: -1.2 }}>{tag} 일정 공유</T>
             <T style={{ fontSize: 16, fontFamily: FONT.semi, marginTop: 18, marginBottom: 4 }}>공유 페이지</T>
             {!SP.shareReady() ? (
-              <T style={{ fontSize: 14, color: t.sub }}>공유 페이지는 Firebase 설정이 끝나야 만들 수 있어 (README 참고).</T>
+              <T style={{ fontSize: 14, color: t.sub }}>지금은 공유 페이지를 만들 수 없어.</T>
             ) : tag && saved.shares[tag] ? (
               <>
                 <T selectable style={{ fontSize: 14, color: t.blue, marginBottom: 8 }}>{SP.pageUrl(saved.shares[tag])}</T>

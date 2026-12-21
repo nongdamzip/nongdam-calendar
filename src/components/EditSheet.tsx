@@ -11,7 +11,7 @@ import { FONT, SW, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Bar, Btn, Field, Label, Seg, T, When } from "./ui";
 
-const HINT: Record<Kind, string> = { ann: "엄마 생신", range: "프리프로덕션", todo: "콘티 정리", event: "연출 미팅" };
+const HINT: Record<Kind, string> = { ann: "기념일 이름", range: "기간 일정 이름", todo: "할일 이름", event: "일정 이름" };
 type Ask = { title: string; opts: Partial<Record<Scope, string>>; run: (w: Scope) => Promise<void> } | null;
 
 export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { open: boolean; entry: Entry | null; sel: string; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {

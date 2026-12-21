@@ -5,7 +5,7 @@ import { D, hm, key, longDay } from "../lib/date";
 import { FONT, Theme, useTheme } from "../lib/theme";
 
 // On the web, Korean letters are not in Inter Tight and come from the system's font: it needs the weight too,
-// or ALD1 shows bold while 엣하트 does not. Inter Tight's own faces are already that weight (no fake bolding: see below).
+// or Latin shows bold while Hangul does not. Inter Tight's own faces are already that weight (no fake bolding: see below).
 const WEIGHT: Record<string, "300" | "600" | "700"> = { [FONT.thin]: "300", [FONT.semi]: "600", [FONT.bold]: "700" };
 if (Platform.OS == "web" && typeof document != "undefined") {
   const st = document.createElement("style");

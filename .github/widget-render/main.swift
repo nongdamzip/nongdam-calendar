@@ -6,10 +6,10 @@ func day(_ n: Int) -> String { key(cal.date(byAdding: .day, value: n, to: Date()
 let sample = Feed(at: 1, items: [
   Item(k: "range", n: "제주 여행", t: "", s: day(1), f: day(4)),
   Item(k: "event", n: "치과 정기검진", t: "", s: day(0), f: day(0), st: "10:00", et: "11:00"),
-  Item(k: "event", n: "촬영 미팅 사전 준비", t: "ald1", s: day(0), f: day(0), st: "14:00", et: "15:00"),
+  Item(k: "event", n: "촬영 미팅 사전 준비", t: "proj", s: day(0), f: day(0), st: "14:00", et: "15:00"),
   Item(k: "todo", n: "원고 마감 정리하기", t: "", s: day(0), f: day(0)),
   Item(k: "todo", n: "장보기", t: "", s: day(0), f: day(0), d: 1),
-  Item(k: "event", n: "스튜디오 촬영", t: "ald1", s: day(2), f: day(2)),
+  Item(k: "event", n: "스튜디오 촬영", t: "proj", s: day(2), f: day(2)),
   Item(k: "event", n: "점심 약속", t: "", s: day(3), f: day(3), st: "12:30", et: "13:30", c: "#22273a"),
   Item(k: "ann", n: "엄마 생신", t: "", s: day(5), f: day(5), note: "음력"),
   Item(k: "event", n: "성탄절", t: "", s: day(4), f: day(4), h: 1),
@@ -19,7 +19,7 @@ let sample = Feed(at: 1, items: [
   Item(k: "event", n: "요가", t: "", s: day(-2), f: day(-2), st: "07:00", et: "08:00"),
   Item(k: "event", n: "프로젝트 킥오프", t: "work", s: day(-2), f: day(-2)),
   Item(k: "event", n: "저녁", t: "", s: day(-2), f: day(-2), st: "19:00", et: "21:00"),
-], slots: ["ald1": 0, "work": 4])
+], slots: ["proj": 0, "work": 4])
 let e = Entry(date: Date(), feed: sample)
 
 @MainActor func draw<V: View>(_ name: String, _ w: CGFloat, _ h: CGFloat, _ v: V) {

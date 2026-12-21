@@ -3,8 +3,8 @@ import { newId } from "./store";
 
 /**
  * Anniversaries from pasted lines, one a line:
- *   12/23 최민진 생일
- *   12/29 박예송 생일 1992        (the year it began, for "n번째")
+ *   12/23 김하늘 생일
+ *   12/29 이바다 생일 1992        (the year it began, for "n번째")
  *   음 8/15 할머니 생신            (lunar; 음윤 for a leap month)
  * Lines that do not read this way are returned in `bad`.
  */
