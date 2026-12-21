@@ -24,12 +24,14 @@ export type Saved = {
   google: { email: string; t: number; rt?: string; c?: string };
   // the calendar a new event goes to ("device": 내 캘린더, "sc:<id>": a shared one, else a Google calendar's id); t: when it was picked, the account keeps the newest
   defCal: { id: string; t: number };
+  // reminders on Google's and the iPhone's events, by event id (a series by its id): minutes before, -1 for none
+  alarms: Record<string, number>;
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 } };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {} };
 let ready = false;
 const subs = new Set<() => void>();
 
@@ -106,3 +108,6 @@ export const setHue = (id: string, hex: string, g: string) =>
     else delete h[id];
     return { hues: h };
   });
+
+/** a reminder on a Google or iPhone event (null: none) */
+export const setAlarm = (id: string, v: number | null | undefined) => save((s) => ({ alarms: { ...s.alarms, [id]: v == null ? -1 : v } }));

@@ -2,7 +2,7 @@ import { dow, plus, span } from "./date";
 import * as G from "./google";
 import { Ann, Entry, Item, join } from "./model";
 import { Rule, buildR, dates, first, newR, parseR } from "./rrule";
-import { dropAnn, dropItem, getSaved, newId, patchItem, setHue, upsertAnn, upsertItem } from "./store";
+import { dropAnn, dropItem, getSaved, newId, patchItem, setAlarm, setHue, upsertAnn, upsertItem } from "./store";
 import { FROMG, HEX, near } from "./theme";
 
 export type Scope = "one" | "from" | "all";
@@ -21,7 +21,15 @@ export type Vals = {
   color: string;
   R: Rule;
   ann: Omit<Ann, "id" | "name" | "color">;
+  alarm: number | null;
 };
+/** an entry's reminder, in minutes before (null: none) */
+export function alarmOf(e: Entry): number | null {
+  if (e.src == "device") return e.alarm ?? null;
+  if (e.src != "google") return null;
+  const a = getSaved().alarms || {}, v = a[e.id] ?? a[e.mid];
+  return v == null || v < 0 ? null : v;
+}
 
 /** our exact colour for an entry, or "" for the project colour */
 export function own(e: Entry) {
@@ -63,7 +71,7 @@ export const isLocal = (cal: string) => cal == "device" || cal.startsWith("sc:")
 function newItem(V: Vals, s = V.s, f = V.f, rep = ""): Item {
   return {
     id: newId(), kind: V.kind == "ann" ? "event" : V.kind, name: V.name, tag: V.tag, s, f: V.kind == "todo" ? s : f,
-    all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, rep, done: false, doneOn: [], skip: [], made: Date.now(),
+    all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, rep, done: false, doneOn: [], skip: [], made: Date.now(), alarm: V.alarm,
     ...(V.cal.startsWith("sc:") ? { cal: V.cal.slice(3) } : {}),
   };
 }
@@ -100,6 +108,7 @@ async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
   }
   const n = await G.insertEvent(V.cal, gBody(V, s, f, rule, keepLines));
   remember(n?.id, V);
+  if (n?.id && V.alarm != null) setAlarm(n.id, V.alarm);
 }
 
 /** take away what x stands for */
@@ -161,7 +170,7 @@ export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 =
   if (x.src == "device") {
     const it = itemOf(x)!;
     const len = span(V.s, V.kind == "todo" ? V.s : V.f);
-    const fields = { kind: V.kind as Item["kind"], name: V.name, tag: V.tag, all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color };
+    const fields = { kind: V.kind as Item["kind"], name: V.name, tag: V.tag, all: V.kind == "todo" || V.all, st: V.st, et: V.et, priv: V.priv, color: V.color, alarm: V.alarm };
     if (!x.rec) {
       let rule = V.s ? buildR(V.s, fields.all, V.R) : "";
       if (rule == "KEEP") rule = it.rep;
@@ -201,6 +210,7 @@ export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 =
     }
     await G.patchEvent(x.cal, x.id, body);
     if (hue) remember(x.id, V);
+    if (V.alarm != alarmOf(x)) setAlarm(x.id, V.alarm);
     return;
   }
   const { m, o, rest } = await seriesOf(x);
@@ -212,6 +222,7 @@ export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 =
     if (!hue) delete body.colorId;
     await G.patchEvent(x.cal, m.id, body);
     if (hue) remember(m.id, V);
+    if (V.alarm != alarmOf(x)) setAlarm(m.id, V.alarm);
     return;
   }
   if (o.f == "KEEP") throw new Error("keep");

@@ -38,6 +38,7 @@ export type Entry = {
   nth?: number;
   ann?: Ann;
   bday?: boolean; // from Google's birthdays calendar
+  alarm?: number | null; // see Item.alarm
 };
 
 /** Something kept on the phone: an event, a range or a to-do. */
@@ -59,6 +60,7 @@ export type Item = {
   skip: string[];
   made: number;
   cal?: string; // a shared calendar's id; none for the person's own
+  alarm?: number | null; // a reminder: minutes before it starts (an all-day one: before 9:00 that day); none without
 };
 export type Ann = { id: string; name: string; m: number; d: number; y: number; lunar: boolean; leap: boolean; color: string };
 
@@ -102,6 +104,7 @@ export function itemsIn(items: Item[], a: string, z: string): Entry[] {
       orig: d,
       recur: it.rep ? ["RRULE:" + it.rep] : [],
       made: it.made,
+      alarm: it.alarm ?? null,
     });
     if (!it.s) return [mk("", false)];
     // a to-do not done on its day moves on with the days until it is done

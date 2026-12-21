@@ -16,6 +16,7 @@ import { setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
+import { planAlarms } from "./src/lib/notify";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
@@ -252,6 +253,17 @@ function Home() {
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
   useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns, saved.defCal]);
+  // reminders: planned again a moment after anything changes, and each time the app comes back
+  useEffect(() => {
+    if (Platform.OS == "web") return;
+    const h = setTimeout(() => planAlarms(cals), 1500);
+    return () => clearTimeout(h);
+  }, [saved.items, saved.alarms, cals]);
+  useEffect(() => {
+    if (Platform.OS == "web") return;
+    const s = AppState.addEventListener("change", (st) => st == "active" && planAlarms(cals));
+    return () => s.remove();
+  }, [cals]);
   // a to-do ticked on the widget, done in Google: show it
   useEffect(() => { SP.onChecks(() => load(cur)); }, [load, cur]);
   const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Scope, Vals, own, remove, saveEntry, seriesOf } from "../lib/actions";
+import { Scope, Vals, own, remove, saveEntry, seriesOf, alarmOf } from "../lib/actions";
+import { ALL_DAY, TIMED, alarmText, askAlarms } from "../lib/notify";
 import { DAY, dow, key, plus, span } from "../lib/date";
 import { Cal, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
@@ -32,6 +33,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const [st, setSt] = useState("10:00");
   const [et, setEt] = useState("11:00");
   const [priv, setPriv] = useState(false);
+  const [alarm, setAlarm] = useState<number | null>(null);
   const [cal, setCal] = useState("device");
   const [col, setCol] = useState("");
   const [R, setR] = useState<Rule>(newR());
@@ -56,7 +58,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     const dc = defCal && (local(defCal.id) || write.some((c) => c.id == defCal.id)) ? defCal.id : "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
     setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
-    setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
+    setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null);
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
@@ -76,7 +78,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm });
 
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
@@ -106,7 +108,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     if (!x?.rec) return run(() => saveEntry(x, V, "one", R0), V.s, src);
     // one day of a series: ask which part the change is for
     const ch = { name: V.name != x.name, g: V.tag != x.tag, all: V.all != x.all, pv: priv != x.priv, col: col != own(x), c: V.cal != (x.cal || "device"), s: s != x.s,
-      len: span(s, V.f) != span(x.s, x.all ? x.f : x.re), time: !V.all && (st != x.st || et != x.et), kind: kind != x.kind, rule: buildR(x.s, x.all, R) != R0 };
+      len: span(s, V.f) != span(x.s, x.all ? x.f : x.re), time: !V.all && (st != x.st || et != x.et), kind: kind != x.kind, rule: buildR(x.s, x.all, R) != R0, al: alarm != alarmOf(x) };
     if (!Object.values(ch).some(Boolean)) return onClose();
     const keep = series?.o.f == "KEEP", w = isTodo || x.src == "device" ? "할일" : "일정";
     setAsk({
@@ -249,6 +251,14 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                         </View>
                       ) : null}
                       {!!rsum() && <T style={{ fontSize: 14, color: t.sub, marginTop: 10, lineHeight: 20 }}>{rsum()}</T>}
+                    </>
+                  )}
+                  <Check label="알림" value={alarm != null} set={(v) => { setAlarm(v ? (isTodo || all ? 0 : 10) : null); if (v) askAlarms(); }} />
+                  {alarm != null && (
+                    <>
+                      <Seg items={(isTodo || all ? ALL_DAY : TIMED) as [number, string][]} on={(v) => alarm == v} pick={setAlarm} />
+                      {!(isTodo || all ? ALL_DAY : TIMED).some(([v]) => v == alarm) && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>{alarmText(alarm, isTodo || all)}</T>}
+                      {Platform.OS == "web" && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>알림은 아이폰 앱에서 울려요.</T>}
                     </>
                   )}
                   <Check label="비공개" value={priv} set={setPriv} />
