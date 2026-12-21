@@ -27,6 +27,9 @@ import * as CT from "./src/lib/contacts";
 
 // the search field's height: the page starts scrolled past it
 const SEARCH_H = 56;
+// with a mouse (a computer's browser) the field comes down from the top when the pointer goes there
+const MOUSE = Platform.OS == "web" && typeof matchMedia == "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
+const SH = MOUSE ? 0 : SEARCH_H;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -268,8 +271,22 @@ function Home() {
     return () => clearTimeout(h);
   }, [q, cals, saved.items, saved.anns]);
   // the search field starts hidden above the top
-  const hideSearch = () => (scroll.current as any)?.scrollTo?.({ y: SEARCH_H, animated: false });
-  const hid = useRef(Date.now()); // while the page is still taking shape, keep the field hidden
+  const hideSearch = () => (scroll.current as any)?.scrollTo?.({ y: SH, animated: false });
+  const [peek, setPeek] = useState(false), [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!MOUSE) return;
+    const mv = (e: MouseEvent) => { if (e.clientY < 70) setPeek(true); else if (e.clientY > 150) setPeek(false); };
+    document.addEventListener("mousemove", mv);
+    return () => document.removeEventListener("mousemove", mv);
+  }, []);
+  const hid = useRef(Date.now());
+  const searchRow = (
+    <View style={{ height: SEARCH_H, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: MOUSE ? 0 : 8 }}>
+      <TextInput value={q} onChangeText={setQ} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} placeholder="검색 (이름·태그)" placeholderTextColor={t.sub} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel="검색"
+        style={{ flex: 1, height: 40, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+      {!!q && <Btn label="취소" onPress={() => { setQ(""); setFocus(false); hideSearch(); }} textStyle={{ fontSize: 14 }} />}
+    </View>
+  ); // while the page is still taking shape, keep the field hidden
   // reminders: planned again a moment after anything changes, and each time the app comes back
   useEffect(() => {
     if (Platform.OS == "web") return;
@@ -422,15 +439,14 @@ function Home() {
           </View>
         </View>
       )}
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom, minHeight: winH + SEARCH_H }} keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => { if (Platform.OS != "ios" && Date.now() - hid.current < 2000) hideSearch(); }}
+      {MOUSE && (peek || focus || !!q) && (
+        <View style={{ position: "absolute", zIndex: 10, top: 0, left: 0, right: 0, backgroundColor: t.bg, borderBottomWidth: 1, borderColor: t.line }}>{searchRow}</View>
+      )}
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: ins.top, paddingBottom: 110 + ins.bottom, minHeight: winH + SH }} keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => { if (!MOUSE && Platform.OS != "ios" && Date.now() - hid.current < 2000) hideSearch(); }}
         contentOffset={Platform.OS == "ios" ? { x: 0, y: SEARCH_H } : undefined}
         refreshControl={Platform.OS == "web" ? undefined : <RefreshControl refreshing={fresh} onRefresh={refresh} />}>
-        <View style={{ height: SEARCH_H, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: 8 }}>
-          <TextInput value={q} onChangeText={setQ} placeholder="검색 (이름·태그)" placeholderTextColor={t.sub} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel="검색"
-            style={{ flex: 1, height: 40, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
-          {!!q && <Btn label="취소" onPress={() => { setQ(""); hideSearch(); }} textStyle={{ fontSize: 14 }} />}
-        </View>
+        {MOUSE ? <View style={{ height: q ? SEARCH_H + 8 : 0 }} /> : searchRow}
         {q.trim() ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 8, minHeight: 600 }}>
             {found.busy && <T style={{ color: t.sub, fontSize: 14, paddingVertical: 8 }}>찾는 중…</T>}
