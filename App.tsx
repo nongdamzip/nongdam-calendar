@@ -470,11 +470,6 @@ function Home() {
         <View style={{ position: "absolute", left: 16, bottom: 88 + ins.bottom, minWidth: 220, maxWidth: width - 32, maxHeight: "70%", backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink }}>
           <ScrollView>
             {SP.shareReady() && <Btn label={acct.me ? `계정 · ${acct.me}` : "로그인 / 아이디 만들기"} onPress={() => { setMenu(false); setAcct({ ...acct, open: true, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginTop: 6 }} textStyle={{ fontSize: 14, fontFamily: FONT.semi }} />}
-            <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>공유 캘린더</T>
-            {Object.entries(saved.shared).map(([id, c]) => (
-              <Btn key={id} label={`${c.name} · ${ROLE[c.role]}`} onPress={() => { setMenu(false); setSc({ open: true, id, name: c.name, who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
-            ))}
-            {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 로그인 후 쓸 수 있어요." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
             {sources.map(([id, n]) => {
               const on = !picked || picked.has(id);
@@ -489,6 +484,11 @@ function Home() {
               );
             })}
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
+            <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>공유 캘린더</T>
+            {Object.entries(saved.shared).map(([id, c]) => (
+              <Btn key={id} label={`${c.name} · ${ROLE[c.role]}`} onPress={() => { setMenu(false); setSc({ open: true, id, name: c.name, who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
+            ))}
+            {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 로그인 후 쓸 수 있어요." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, code: false, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
           </ScrollView>
