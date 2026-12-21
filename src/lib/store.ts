@@ -21,12 +21,14 @@ export type Saved = {
   // the Google account connected last (on any device of the account), "" after disconnecting;
   // rt: its long-lived sign-in (a refresh token), c: the client it was given to ("web": renewed through the proxy), so each device of the account stays connected
   google: { email: string; t: number; rt?: string; c?: string };
+  // the calendar a new event goes to ("device": 내 캘린더, "sc:<id>": a shared one, else a Google calendar's id); t: when it was picked, the account keeps the newest
+  defCal: { id: string; t: number };
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 } };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 } };
 let ready = false;
 const subs = new Set<() => void>();
 

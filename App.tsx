@@ -226,7 +226,7 @@ function Home() {
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
   // keep share pages in step with what is kept on the phone
-  useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns]);
+  useEffect(() => { SP.syncSoon(cals); }, [saved.items, saved.hues, saved.anns, saved.defCal]);
   // a to-do ticked on the widget, done in Google: show it
   useEffect(() => { SP.onChecks(() => load(cur)); }, [load, cur]);
   const flip = (id: string) => { const p = new Set(picked || sources.map((x) => x[0])); p.has(id) ? p.delete(id) : p.add(id); if (!p.size) return; save({ only: p.size == sources.length ? [] : [...p] }); };
@@ -467,7 +467,8 @@ function Home() {
             })}
             {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
-            <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
+            <Btn label="생일·기념일 한꺼번에 넣기" onPress={() => { setMenu(false); setImp({ open: true, text: "", msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
+            <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
           </ScrollView>
         </View>
       </Modal>
@@ -649,11 +650,32 @@ function Home() {
         </View>
       </Modal>
 
-      {/* the code the Claude widget reads this phone's to-dos, ranges and anniversaries with */}
+      {/* the settings: where a new event goes, and the code the widgets read this account's calendar with */}
       <Modal visible={wid.open} transparent animationType="slide" onRequestClose={() => setWid({ ...wid, open: false })}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setWid({ ...wid, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
-          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>위젯 연결</T>
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>설정</T>
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>기본 캘린더</T>
+          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일·기간 일정·기념일은 앱에 저장됩니다."}</T>
+          {(() => {
+            const opts = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, "구글 · " + c.name])];
+            const cur = opts.some(([id]) => id == saved.defCal?.id) ? saved.defCal.id : "device";
+            return (
+              <>
+                {opts.map(([id, n]) => (
+                  <Pressable key={id} onPress={() => save({ defCal: { id, t: Date.now() } })} accessibilityRole="radio" accessibilityState={{ selected: cur == id }}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cur == id ? t.ink : t.line, backgroundColor: cur == id ? t.soft : "transparent" }}>
+                    <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cur == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
+                    <T style={{ fontSize: 15, flex: 1, fontFamily: cur == id ? FONT.semi : FONT.reg }} numberOfLines={1}>{n}</T>
+                  </Pressable>
+                ))}
+                {!signed && <T style={{ fontSize: 13, color: t.sub }}>{"구글 캘린더를 연결하면 구글 캘린더도 고를 수 있어요."}</T>}
+              </>
+            );
+          })()}
+          {SP.shareReady() && <>
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>위젯 코드</T>
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯용 코드예요. 다른 사람에게는 보내지 마세요."}</T>
           {saved.widget ? (
             <>
@@ -688,7 +710,9 @@ function Home() {
               }} />
             </View>
           )}
+          </>}
           <Btn label="닫기" onPress={() => setWid({ ...wid, open: false })} style={{ alignSelf: "flex-end" }} />
+        </ScrollView>
         </View>
       </Modal>
 

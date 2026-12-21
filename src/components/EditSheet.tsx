@@ -18,7 +18,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
-  const { tags, shared } = useSaved();
+  const { tags, shared, defCal } = useSaved();
   const write = cals.filter((c) => !c.hol && c.write);
   // the app's own places: the person's calendar and the shared ones they may change
   const mine = [["device", "내 캘린더"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
@@ -52,8 +52,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     const my = ++turn.current;
     setBad(""); setErr(""); setArm(false); setBusy(false); setSeries(null); setAsk(null);
     const e = x;
-    // a new entry is kept in the app; a Google calendar only when picked for it
-    const dc = "device";
+    // a new entry goes to the calendar picked in the settings (내 캘린더 unless another was picked), if it can still be written to
+    const dc = defCal && (local(defCal.id) || write.some((c) => c.id == defCal.id)) ? defCal.id : "device";
     setKind(e?.kind || "event"); setName(e?.name == "(제목 없음)" ? "" : e?.name || ""); setTg(e ? e.tag : tag || "");
     setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
     setSt(e?.st || "10:00"); setEt(e?.et || "11:00"); setPriv(e ? e.priv : false);
