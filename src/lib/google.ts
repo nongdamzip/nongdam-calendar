@@ -1,3 +1,4 @@
+import * as IOS from "./ios";
 import * as AuthSession from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -79,6 +80,10 @@ export async function signOut() {
   if (t?.refresh || t?.access) AuthSession.revokeAsync({ token: t.refresh || t.access, clientId: clientId() }, discovery).catch(() => {});
 }
 export const signedIn = () => !!tok;
+/** any calendar to load: Google's, or the iPhone's */
+export const ready = () => !!tok || IOS.isOn();
+/** the calendars that can be read now: Google's while signed in, the iPhone's while connected */
+export const usable = (cs: Cal[]) => cs.filter((c) => (IOS.isIos(c.id) ? IOS.isOn() : !!tok));
 export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
 
 // ---- on the web (an iPhone home-screen app) sign-in goes to Google and comes back, no pop-up ----
@@ -218,6 +223,7 @@ export async function listCalendars(): Promise<Cal[]> {
 }
 const cid = (id: string) => encodeURIComponent(id);
 export async function listEvents(cal: Cal, a: string, z: string, single = true): Promise<Entry[]> {
+  if (IOS.isIos(cal.id)) return (await IOS.listEvents(cal.id, a, z)).map((e) => norm(e, cal)).filter(Boolean) as Entry[];
   const out: any[] = [];
   let pageToken = "";
   do {
@@ -234,12 +240,13 @@ export async function listEvents(cal: Cal, a: string, z: string, single = true):
   } while (pageToken);
   return out.filter((e) => e.status != "cancelled").map((e) => norm(e, cal)).filter(Boolean) as Entry[];
 }
-export const getEvent = async (cal: Cal, id: string) => norm(await api(`/calendars/${cid(cal.id)}/events/${cid(id)}`), cal);
-export const insertEvent = (cal: string, body: any) => api(`/calendars/${cid(cal)}/events`, { method: "POST", body: JSON.stringify(body) });
-export const patchEvent = (cal: string, id: string, body: any) => api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "PATCH", body: JSON.stringify(body) });
-export const deleteEvent = (cal: string, id: string) => api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "DELETE" });
-/** an event with all its fields, for copying it to another calendar */
-export const rawEvent = (cal: string, id: string) => api(`/calendars/${cid(cal)}/events/${cid(id)}`);
+// a calendar "ios:<id>" is the iPhone's own (see ios.ts), any other Google's
+export const getEvent = async (cal: Cal, id: string) => norm(IOS.isIos(cal.id) ? await IOS.getEvent(id) : await api(`/calendars/${cid(cal.id)}/events/${cid(id)}`), cal);
+export const insertEvent = (cal: string, body: any) => (IOS.isIos(cal) ? IOS.insertEvent(cal, body) : api(`/calendars/${cid(cal)}/events`, { method: "POST", body: JSON.stringify(body) }));
+export const patchEvent = (cal: string, id: string, body: any) => (IOS.isIos(cal) ? IOS.patchEvent(id, body) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "PATCH", body: JSON.stringify(body) }));
+export const deleteEvent = (cal: string, id: string) => (IOS.isIos(cal) ? IOS.deleteEvent(id) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "DELETE" }));
+/** "구글 · <name>" or "애플 · <name>", as the lists show a calendar */
+export const label = (c: Cal) => (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.full;
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** start and end in the shape the API wants */

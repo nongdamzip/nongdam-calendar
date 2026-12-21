@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Scope, Vals, own, remove, saveEntry, seriesOf } from "../lib/actions";
 import { DAY, dow, key, plus, span } from "../lib/date";
-import { Cal, why } from "../lib/google";
+import { Cal, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
 import { useSaved } from "../lib/store";
@@ -158,7 +158,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
-            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : x!.cal.startsWith("ios:") ? "이 일정은 아이폰 캘린더 앱에서 수정해 주세요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
           ) : (
             <>
               {!x?.ann && (
@@ -264,7 +264,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                 <>
                   <Label>저장할 캘린더</Label>
                   <View style={{ gap: 6 }}>
-                    {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, "구글 · " + c.full]))].map(([id, n]) => (
+                    {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
                       <Pressable key={id} onPress={() => setCal(id)} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
                         style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
                         <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
@@ -274,7 +274,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
                   </View>
                 </>
               )}
-              {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 앱에 저장되고 구글 캘린더에서는 지워져.</T>}
+              {x && x.src == "google" && (isTodo || isAnn) && <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{KIND[kind]}로 바꾸면 앱에 저장되고 {x.cal.startsWith("ios:") ? "애플" : "구글"} 캘린더에서는 지워져요.</T>}
             </>
           )}
           {x?.link?.startsWith("https://") && <Btn label="구글 캘린더에서 열기" onPress={() => Linking.openURL(x.link!)} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue }} />}

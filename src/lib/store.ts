@@ -9,6 +9,7 @@ export type Saved = {
   hues: Record<string, { hex: string; g: string }>; // our exact colour for a Google event, while Google keeps colour g
   tags: Record<string, number>; // project tag -> colour slot, in the order they were first used
   only: string[]; // the sources picked at the top
+  ios: boolean; // the iPhone's own calendars are connected on this device
   calLast: string;
   shares: Record<string, string>; // project tag -> share page id
   shareHash: Record<string, string>; // page id -> what was last sent
@@ -28,7 +29,7 @@ export type Saved = {
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 } };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 } };
 let ready = false;
 const subs = new Set<() => void>();
 

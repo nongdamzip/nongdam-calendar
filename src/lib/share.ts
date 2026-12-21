@@ -211,7 +211,7 @@ export type Page = { project: string; slot: number; updated: string; from: strin
 export async function buildPage(tag: string, cals: G.Cal[]): Promise<Page> {
   const from = today().slice(0, 7) + "-01", to = addMonths(from, 12);
   let gl: Entry[] = [];
-  if (G.signedIn() && cals.length) gl = (await Promise.all(cals.map((c) => G.listEvents(c, from, to)))).flat();
+  if (G.usable(cals).length) gl = (await Promise.all(G.usable(cals).map((c) => G.listEvents(c, from, to)))).flat();
   const mine = itemsIn(getSaved().items, from, plus(to, -1)).filter((e) => e.s);
   const holidays: Record<string, string> = {};
   for (const e of gl) if (e.hol && e.off) holidays[e.s] = e.name;
@@ -276,9 +276,9 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
   // last month, this month and the next two: the months the widget's < > can show
   const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1), sv = getSaved();
   let g: FeedItem[] = sv.widgetG.filter((x: FeedItem) => (x.f || x.s) >= from);
-  if (G.signedIn() && cals.length) {
+  if (G.usable(cals).length) {
     try {
-      const gl = (await Promise.all(cals.map((c) => G.listEvents(c, from, plus(to, 1))))).flat();
+      const gl = (await Promise.all(G.usable(cals).map((c) => G.listEvents(c, from, plus(to, 1))))).flat();
       g = gl.filter((e) => !e.hol || e.off || e.bday).map(asFeed);
       save({ widgetG: g });
     } catch {}
@@ -707,8 +707,8 @@ async function applyChecks(wid: string, cals: G.Cal[]) {
   if (!keys.length) return;
   const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1);
   let todos = itemsIn(getSaved().items, from, to).filter((e) => e.kind == "todo");
-  if (keys.some((k) => !todos.some((e) => checkKey(e) == k)) && G.signedIn() && cals.length)
-    todos = todos.concat((await Promise.all(cals.map((c) => G.listEvents(c, from, plus(to, 1))))).flat().filter((e) => e.kind == "todo"));
+  if (keys.some((k) => !todos.some((e) => checkKey(e) == k)) && G.usable(cals).length)
+    todos = todos.concat((await Promise.all(G.usable(cals).map((c) => G.listEvents(c, from, plus(to, 1))))).flat().filter((e) => e.kind == "todo"));
   let google = false;
   for (const k of keys) {
     const e = todos.find((x) => checkKey(x) == k), want = fields[k].stringValue == "1";

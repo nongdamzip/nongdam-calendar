@@ -15,6 +15,7 @@ import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
 import { setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
+import * as IOS from "./src/lib/ios";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
 import { addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
@@ -90,6 +91,16 @@ function Home() {
     try { const r = await f(); setSc((o) => ({ ...o, busy: false, arm: false, msg: typeof r == "string" && r.startsWith("http") ? r : ok })); return r ?? true; }
     catch (e: any) { setSc((o) => ({ ...o, busy: false, arm: false, msg: e?.message || "하지 못했어요." })); }
   };
+  // connecting other calendars: Google's, the iPhone's (Apple)
+  const [ext, setExt] = useState({ open: false, msg: "" });
+  const dropCals = (keep: (c: G.Cal) => boolean) => { const l = cals.filter(keep); setCals(l); setActionCals(l); setCache({}); };
+  const googleOff = async () => { await G.signOut(); setGoogle(""); setSigned(false); dropCals((c) => IOS.isIos(c.id)); };
+  const appleOn = async () => {
+    if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
+    IOS.setOn(true); save({ ios: true }); setExt({ open: false, msg: "" });
+    bootRef.current();
+  };
+  const appleOff = () => { IOS.setOn(false); save({ ios: false }); dropCals((c) => !IOS.isIos(c.id)); };
   const [lnk, setLnk] = useState({ open: false, busy: false, msg: "", text: "" });
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
@@ -118,8 +129,9 @@ function Home() {
   }, [res]);
 
   // ---- loading ----
-  const load = useCallback(async (c0: string, list = cals) => {
-    if (!G.signedIn() || !list.length) return;
+  const load = useCallback(async (c0: string, all = cals) => {
+    const list = G.usable(all);
+    if (!list.length) return;
     const my = ++turn.current, [s, n] = gridRange(c0);
     const out = await Promise.allSettled(list.map((c) => G.listEvents(c, s, plus(s, n * 7))));
     if (my != turn.current) return;
@@ -128,19 +140,27 @@ function Home() {
     setMsg(bad ? G.why(bad.reason) : "");
     if (bad?.reason instanceof G.GErr && bad.reason.code == "auth") setSigned(false);
   }, [cals]);
+  // the calendars to load: Google's while connected, then the iPhone's (without those of the same Google account)
   const boot = useCallback(async () => {
-    if (!G.signedIn()) return;
-    setMsg("구글 캘린더를 불러오는 중…");
-    try {
-      const list = await G.listCalendars();
-      setCals(list); setActionCals(list);
-      await load(cur, list);
-      SP.syncSoon(list, 300);
-    } catch (e) {
-      setMsg(G.why(e));
-      if (e instanceof G.GErr && e.code == "auth") setSigned(false);
-    }
+    if (!G.ready()) return;
+    setMsg(G.signedIn() ? "구글 캘린더를 불러오는 중…" : "캘린더를 불러오는 중…");
+    let list: G.Cal[] = [], bad: any = null;
+    if (G.signedIn())
+      try { list = await G.listCalendars(); }
+      catch (e) { bad = e; if (e instanceof G.GErr && e.code == "auth") setSigned(false); }
+    if (IOS.isOn()) list = list.concat(await IOS.listCalendars(G.signedIn() ? G.account() : "").catch(() => []));
+    setCals(list); setActionCals(list);
+    setMsg("");
+    await load(cur, list);
+    if (bad) setMsg(G.why(bad));
+    SP.syncSoon(list, 300);
   }, [cur, load]);
+  const bootRef = useRef(boot); bootRef.current = boot;
+  // the iPhone's calendars, when they were connected here before
+  useEffect(() => {
+    if (!getSaved().ios) return;
+    IOS.allowed().then((ok) => { IOS.setOn(ok); if (ok) bootRef.current(); else save({ ios: false }); });
+  }, []);
   // the home-screen app can keep running an old version for days: when a newer one is on the site, load it
   useEffect(() => {
     if (Platform.OS != "web") return;
@@ -216,7 +236,7 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, "구글 · " + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  const sources = useMemo(() => [["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -244,7 +264,7 @@ function Home() {
     try {
       setNow(today());
       if (Platform.OS == "web" && G.expired()) return G.webSignIn(true);
-      if (G.signedIn()) await boot();
+      if (G.ready()) await boot();
       SP.syncSoon(cals, 300);
     } finally { setFresh(false); }
   };
@@ -352,7 +372,7 @@ function Home() {
     setShare({ open: true, text: "", info: "일정을 모으는 중…" });
     setPage({ busy: false, msg: "", arm: false });
     try {
-      const gl = G.signedIn() ? (await Promise.all(cals.filter((c) => !c.hol).map((c) => G.listEvents(c, from, to)))).flat() : [];
+      const gl = (await Promise.all(G.usable(cals).filter((c) => !c.hol).map((c) => G.listEvents(c, from, to)))).flat();
       const all = gl.concat(itemsIn(getSaved().items, from, plus(to, -1)).filter((e) => e.s && !(e.todo && e.done))).filter((e) => e.tag == g);
       const L = all.filter((e) => !e.priv).sort((p, q) => p.s.localeCompare(q.s) || ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
       const cut = all.length - L.length;
@@ -389,10 +409,10 @@ function Home() {
           {SP.shareReady() && acct.ready && !acct.me && (
             <Btn label="로그인" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, textDecorationLine: "underline" }} />
           )}
-          {signed ? (
-            <Btn label={G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨"} onPress={async () => { await G.signOut(); setGoogle(""); setSigned(false); setCals([]); setActionCals([]); setCache({}); }} textStyle={{ fontSize: 13, color: t.sub }} />
+          {signed || saved.ios ? (
+            <Btn label={signed ? (G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨") + (saved.ios ? " · 애플" : "") : "애플 캘린더"} onPress={() => setExt({ open: true, msg: "" })} textStyle={{ fontSize: 13, color: t.sub }} />
           ) : (
-            <Btn label="구글 캘린더 연결" kind="line" disabled={!G.googleReady() || (Platform.OS != "web" && !req)} onPress={() => (Platform.OS == "web" ? G.webSignIn() : prompt())} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
+            <Btn label="외부 캘린더 연결" kind="line" onPress={() => setExt({ open: true, msg: "" })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
           )}
         </View>
         {tagList.length > 0 && (
@@ -684,6 +704,47 @@ function Home() {
         </View>
       </Modal>
 
+      {/* other calendars to show and write to: Google's, and Apple's on an iPhone */}
+      <Modal visible={ext.open} transparent animationType="fade" onRequestClose={() => setExt({ ...ext, open: false })}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setExt({ ...ext, open: false })} accessibilityLabel="닫기">
+          <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 12, maxWidth: 420, width: "100%", alignSelf: "center" }}>
+            <T style={{ fontSize: 20, letterSpacing: -0.6 }}>외부 캘린더 연결</T>
+            <View style={{ gap: 6 }}>
+              <T style={{ fontSize: 16, fontFamily: FONT.semi }}>구글 캘린더</T>
+              {signed ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <T style={{ fontSize: 14, color: t.sub, flexShrink: 1 }}>{"연결됨" + (G.account() ? " · " + G.account() : "")}</T>
+                  <Btn kind="danger" label="연결 끊기" onPress={googleOff} textStyle={{ fontSize: 14 }} />
+                </View>
+              ) : G.googleReady() ? (
+                <Btn kind="solid" label="구글 캘린더 연결" disabled={Platform.OS != "web" && !req} style={{ alignSelf: "flex-start" }} onPress={() => { setExt({ ...ext, open: false }); Platform.OS == "web" ? G.webSignIn() : prompt(); }} />
+              ) : (
+                <T style={{ fontSize: 14, color: t.sub }}>지금은 구글 캘린더를 연결할 수 없어요.</T>
+              )}
+            </View>
+            <View style={{ height: 1, backgroundColor: t.line }} />
+            <View style={{ gap: 6 }}>
+              <T style={{ fontSize: 16, fontFamily: FONT.semi }}>애플 캘린더</T>
+              {!IOS.iosReady() ? (
+                <T style={{ fontSize: 14, color: t.sub, lineHeight: 20 }}>아이폰 앱에서 연결할 수 있어요.</T>
+              ) : saved.ios ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <T style={{ fontSize: 14, color: t.sub }}>연결됨 · 이 아이폰의 캘린더</T>
+                  <Btn kind="danger" label="연결 끊기" onPress={appleOff} textStyle={{ fontSize: 14 }} />
+                </View>
+              ) : (
+                <>
+                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"아이폰 캘린더 앱의 일정(iCloud 등)을 함께 보고 추가할 수 있어요."}</T>
+                  <Btn kind="solid" label="애플 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={appleOn} />
+                </>
+              )}
+            </View>
+            {!!ext.msg && <T style={{ fontSize: 14, color: t.blue, lineHeight: 20 }}>{ext.msg}</T>}
+            <Btn label="닫기" onPress={() => setExt({ ...ext, open: false })} style={{ alignSelf: "flex-end" }} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* the settings: where a new event goes, and the code the widgets read this account's calendar with */}
       <Modal visible={wid.open} transparent animationType="slide" onRequestClose={() => setWid({ ...wid, open: false })}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setWid({ ...wid, open: false })} accessibilityLabel="닫기" />
@@ -693,7 +754,7 @@ function Home() {
           <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>기본 캘린더</T>
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일·기간 일정·기념일은 앱에 저장됩니다."}</T>
           {(() => {
-            const opts = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, "구글 · " + c.name])];
+            const opts = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name])];
             const cur = opts.some(([id]) => id == saved.defCal?.id) ? saved.defCal.id : "device";
             return (
               <>
@@ -704,10 +765,12 @@ function Home() {
                     <T style={{ fontSize: 15, flex: 1, fontFamily: cur == id ? FONT.semi : FONT.reg }} numberOfLines={1}>{n}</T>
                   </Pressable>
                 ))}
-                {!signed && <T style={{ fontSize: 13, color: t.sub }}>{"구글 캘린더를 연결하면 구글 캘린더도 고를 수 있어요."}</T>}
+                {!signed && !saved.ios && <T style={{ fontSize: 13, color: t.sub }}>{"외부 캘린더를 연결하면 그 캘린더도 고를 수 있어요."}</T>}
               </>
             );
           })()}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>외부 캘린더</T>
+          <Btn kind="line" label="외부 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setExt({ open: true, msg: "" }); }} />
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>생일·기념일</T>
           <Btn kind="line" label="한꺼번에 넣기" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setImp({ open: true, text: "", msg: "" }); }} />
           {SP.shareReady() && <>
@@ -861,7 +924,7 @@ function Home() {
   function after(k: string, src: string) {
     if (src) reveal(src);
     if (k) { setSel(k); if (k.slice(0, 7) != cur.slice(0, 7)) setCur(k.slice(0, 7) + "-01"); }
-    if (G.signedIn()) { setCache((c) => ({ [cur]: c[cur] })); load(k && k.slice(0, 7) != cur.slice(0, 7) ? k.slice(0, 7) + "-01" : cur); }
+    if (G.ready()) { setCache((c) => ({ [cur]: c[cur] })); load(k && k.slice(0, 7) != cur.slice(0, 7) ? k.slice(0, 7) + "-01" : cur); }
     SP.syncSoon(cals, 2500);
     if (src && src != "todo" && src != "days" && src != "device") save({ calLast: src });
   }
