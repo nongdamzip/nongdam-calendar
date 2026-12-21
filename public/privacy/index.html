@@ -27,7 +27,7 @@ p,li{color:var(--ink)}small,.sub{color:var(--sub)}a{color:var(--acc)}ul{padding-
 <h3>직접 넣은 내용</h3>
 <p>할일, 일정, 기간 일정, 생일·기념일, 프로젝트 태그와 색. 처음에는 쓰는 기기에만 저장됩니다.</p>
 <h3>NongdamTime 계정 (선택)</h3>
-<p>아이디와 비밀번호로 계정을 만들면, 위 내용이 여러 기기에서 맞춰지도록 계정에 저장됩니다. 계정은 Google Firebase 인증을 쓰며, 실제 이메일 주소는 받지 않습니다(아이디로 만든 내부 주소만 씁니다). 비밀번호는 Firebase가 보관하고 앱 운영자는 볼 수 없습니다.</p>
+<p>아이디와 비밀번호로 계정을 만들면, 위 내용이 여러 기기에서 맞춰지도록 계정에 저장됩니다. 계정은 Google Firebase 인증을 쓰며, 로그인에는 아이디로 만든 내부 주소만 씁니다. 비밀번호는 Firebase가 보관하고 앱 운영자는 볼 수 없습니다. 원하면 <b>복구 이메일</b>을 등록할 수 있고, 이 주소는 비밀번호 재설정 메일을 보내는 데에만 쓰입니다. 복구 이메일은 앱의 서버 스크립트(Google Apps Script)에 보관되고, 재설정 메일은 Firebase가 보냅니다. 계정 화면에서 언제든 바꾸거나 지울 수 있고, 계정을 삭제하면 함께 지워집니다.</p>
 <h3>Google 캘린더 연결 (선택)</h3>
 <p>Google 계정을 연결하면 다음 권한을 요청합니다.</p>
 <ul>
@@ -77,7 +77,7 @@ p,li{color:var(--ink)}small,.sub{color:var(--sub)}a{color:var(--acc)}ul{padding-
 <h3>What you enter</h3>
 <p>To-dos, events, multi-day ranges, birthdays and anniversaries, project tags and colours. They are stored on your device first.</p>
 <h3>NongdamTime account (optional)</h3>
-<p>If you create an account with an ID and password, the above is stored in your account so your devices stay in sync. Accounts use Google Firebase Authentication; no real email address is collected (only an internal address made from your ID). Passwords are held by Firebase and cannot be seen by the operator.</p>
+<p>If you create an account with an ID and password, the above is stored in your account so your devices stay in sync. Accounts use Google Firebase Authentication and sign in with an internal address made from your ID. Passwords are held by Firebase and cannot be seen by the operator. You may add a <b>recovery email</b>; it is used only to send password-reset mail. It is kept by the app's server script (Google Apps Script), and reset mail is sent by Firebase. You can change or remove it in the account screen at any time, and it is deleted with your account.</p>
 <h3>Google Calendar (optional)</h3>
 <p>When you connect a Google account, the app asks for:</p>
 <ul>

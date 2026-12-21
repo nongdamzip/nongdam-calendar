@@ -55,7 +55,9 @@ const emailOf = (id: string) => id.trim().toLowerCase() + DOMAIN;
 export function accountId() {
   try {
     const p = JSON.parse(atob(who!.id.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof p.email == "string" && p.email.endsWith(DOMAIN) ? p.email.slice(0, -DOMAIN.length) : "";
+    if (typeof p.email == "string" && p.email.endsWith(DOMAIN)) return p.email.slice(0, -DOMAIN.length);
+    // while a password is being reset, the account's email is its recovery email and its name is the id
+    return typeof p.name == "string" ? p.name : "";
   } catch {
     return "";
   }
@@ -94,14 +96,55 @@ export async function signUp(id: string, pw: string) {
   // the account is made; if the first sync fails, the next one (on the next change or opening) does it
   await syncFresh().catch(() => {});
 }
+/** id + password → a fresh sign-in. After a password reset, the account's email first goes back to the id. */
+async function signIn(id: string, pw: string) {
+  const go = () => post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true });
+  try { return await go(); }
+  catch (e: any) {
+    if (!RECOVER || !/^(INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD)/.test(e?.message || "")) throw authErr(e);
+    const back = await recover({ act: "back", id: id.trim().toLowerCase() }).catch(() => null);
+    if (!back?.ok) throw authErr(e);
+    try { return await go(); } catch (e2) { throw authErr(e2); }
+  }
+}
 /** sign in to an account made elsewhere: what is on this device is added to it */
 export async function logIn(id: string, pw: string) {
-  let r;
-  try { r = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true }); }
-  catch (e) { throw authErr(e); }
-  await keep(r);
+  await keep(await signIn(id, pw));
   linkInfo.code = "";
   await syncFresh().catch(() => {});
+}
+// ---- the recovery email, for a lost password ----
+// Kept by the small web app in firebase/google-proxy.gs (the same one as for Google), not in Firestore:
+// no page can read it. A reset mail comes from Firebase, with a link to choose a new password.
+const RECOVER = process.env.EXPO_PUBLIC_GOOGLE_PROXY || "";
+export const recoverReady = () => !!RECOVER && shareReady();
+const RECOVER_ERR: Record<string, string> = {
+  bad_email: "이메일 주소를 확인해 주세요.",
+  bad_id: "아이디를 확인해 주세요.",
+  no_mail: "이 아이디에는 복구 이메일이 등록되어 있지 않아요.",
+  too_soon: "방금 메일을 보냈어요. 1분 뒤에 다시 해 주세요.",
+  not_signed_in: "다시 로그인해 주세요.",
+};
+async function recover(body: any) {
+  const r = await fetch(RECOVER, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: "server " + r.status }));
+  if (j.error) throw new Error(RECOVER_ERR[j.error] || "지금은 할 수 없어요. (" + j.error + ")");
+  return j as { ok: true; email?: string };
+}
+/** the recovery email of the signed-in account, partly hidden ("ab***@gmail.com"), or "" */
+export async function recoveryMail() {
+  const w = await token();
+  return (await recover({ act: "mailOf", idToken: w.id })).email || "";
+}
+/** set (or, with "", remove) the signed-in account's recovery email */
+export async function setRecoveryMail(email: string) {
+  const w = await token();
+  return (await recover({ act: "mail", idToken: w.id, email: email.trim() })).email || "";
+}
+/** send the reset mail to the recovery email of this id; gives back where it went, partly hidden */
+export async function resetPassword(id: string) {
+  if (!idOk(id.trim().toLowerCase())) throw new Error("아이디를 확인해 주세요.");
+  return (await recover({ act: "reset", id: id.trim().toLowerCase() })).email || "";
 }
 /** leave the account on this device: its calendar is taken off this device (it stays in the account) */
 export async function logOut() {
@@ -120,8 +163,7 @@ export async function logOut() {
 export async function deleteAccount(pw: string) {
   const id = accountId();
   if (!id) throw new Error("로그인한 계정이 없어요.");
-  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true })); }
-  catch (e) { throw authErr(e); }
+  await keep(await signIn(id, pw));
   clearTimeout(timer);
   const w = who!, auth = { Authorization: `Bearer ${w.id}` }, s = getSaved();
   const quiet = (p: Promise<unknown>) => p.catch(() => {});
@@ -137,6 +179,7 @@ export async function deleteAccount(pw: string) {
   await gone(`/cals/${w.uid}`, JSON.stringify(EMPTY));
   await gone(`/vault/${w.uid}`, "");
   await quiet(fs(`/users/${id}`, auth, { method: "DELETE" }));
+  if (RECOVER) await quiet(recover({ act: "mail", idToken: w.id, email: "" }));
   await post(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${FB.key}`, { idToken: w.id });
   who = null; vaultSent = ""; linkInfo.code = "";
   await kv.set(WK, "");

@@ -70,10 +70,15 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
-  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false });
+  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false, mail: "", mailEdit: false, email: "" });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me, ready: true }))); }, []);
+  // the recovery email, shown partly hidden in the account sheet
+  useEffect(() => {
+    if (!acct.open || !acct.me || !SP.recoverReady()) return;
+    SP.recoveryMail().then((mail) => setAcct((o) => ({ ...o, mail })), () => {});
+  }, [acct.open, acct.me]);
   const accDone = (msg: string) => {
-    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false, del: false }));
+    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false, del: false, mailEdit: false, email: "", mail: "" }));
     // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
     if (SP.accountId() && !G.signedIn() && !G.adopt(getSaved().google) && G.webResume(getSaved().google.email)) return;
     setSigned(G.signedIn());
@@ -565,6 +570,31 @@ function Home() {
             <>
               <T style={{ fontSize: 15 }}>아이디 <T style={{ fontFamily: FONT.mono }}>{acct.me}</T></T>
               <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"같은 아이디로 로그인하면 어느 기기에서나 같은 달력이 보여요."}</T>
+              {SP.recoverReady() && (!acct.mailEdit ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <T style={{ fontSize: 15 }}>복구 이메일 <T style={{ color: acct.mail ? t.ink : t.sub }}>{acct.mail || "없음"}</T></T>
+                  <Btn label={acct.mail ? "변경" : "등록"} disabled={acct.busy} textStyle={{ fontSize: 14, textDecorationLine: "underline" }} onPress={() => setAcct({ ...acct, mailEdit: true, email: "", msg: "" })} />
+                </View>
+              ) : (
+                <>
+                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"비밀번호를 잊었을 때 이 주소로 재설정 링크를 보내 드려요."}</T>
+                  <TextInput value={acct.email} onChangeText={(v) => setAcct({ ...acct, email: v.replace(/\s/g, ""), msg: "" })} placeholder="복구 이메일" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email"
+                    style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    <Btn kind="solid" label={acct.busy ? "저장하는 중…" : "저장"} disabled={acct.busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(acct.email)} onPress={async () => {
+                      setAcct({ ...acct, busy: true, msg: "" });
+                      try { const mail = await SP.setRecoveryMail(acct.email); setAcct((o) => ({ ...o, busy: false, mail, mailEdit: false, email: "", msg: "복구 이메일을 저장했어요." })); }
+                      catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "저장하지 못했어요." })); }
+                    }} />
+                    {!!acct.mail && <Btn kind="line" label="삭제" disabled={acct.busy} onPress={async () => {
+                      setAcct({ ...acct, busy: true, msg: "" });
+                      try { await SP.setRecoveryMail(""); setAcct((o) => ({ ...o, busy: false, mail: "", mailEdit: false, msg: "복구 이메일을 지웠어요." })); }
+                      catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "지우지 못했어요." })); }
+                    }} />}
+                    <Btn label="그만두기" disabled={acct.busy} onPress={() => setAcct({ ...acct, mailEdit: false, email: "", msg: "" })} />
+                  </View>
+                </>
+              ))}
               <Btn kind="danger" label={acct.arm ? "로그아웃할까요?" : "로그아웃"} disabled={acct.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
                 try { await SP.logOut(); accDone("로그아웃했어요."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "인터넷 연결을 확인해 주세요. (" + (e?.message || e) + ")" })); }
@@ -593,7 +623,6 @@ function Home() {
             </>
           ) : (
             <>
-              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"비밀번호는 찾을 수 없으니 잘 기억해 주세요."}</T>
               <TextInput value={acct.id} onChangeText={(v) => setAcct({ ...acct, id: v.toLowerCase().replace(/\s/g, ""), msg: "" })} placeholder="아이디 (영어·숫자 4~20글자)" placeholderTextColor={t.sub} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username"
                 style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
               <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호 (6글자 이상)" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
@@ -608,8 +637,14 @@ function Home() {
                   if (!SP.idOk(acct.id.trim())) return setAcct({ ...acct, msg: "아이디는 영어 소문자·숫자·.·_·- 4~20자" });
                   if (acct.pw.length < 6) return setAcct({ ...acct, msg: "비밀번호는 6자 이상" });
                   setAcct({ ...acct, busy: true, msg: "" });
-                  try { await SP.signUp(acct.id, acct.pw); accDone("아이디를 만들었어요."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "만들지 못했어요." })); }
+                  try { await SP.signUp(acct.id, acct.pw); accDone("아이디를 만들었어요. 비밀번호를 잊을 때를 대비해 복구 이메일을 등록해 두세요."); } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "만들지 못했어요." })); }
                 }} />
+                {SP.recoverReady() && <Btn label="비밀번호 찾기" disabled={acct.busy} textStyle={{ fontSize: 14, color: t.sub, textDecorationLine: "underline" }} onPress={async () => {
+                  if (!acct.id.trim()) return setAcct({ ...acct, msg: "아이디를 입력한 뒤 눌러 주세요." });
+                  setAcct({ ...acct, busy: true, msg: "" });
+                  try { const to = await SP.resetPassword(acct.id); setAcct((o) => ({ ...o, busy: false, pw: "", msg: `재설정 메일을 보냈어요 (${to}). 메일의 링크에서 새 비밀번호를 정한 뒤 로그인해 주세요.` })); }
+                  catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "메일을 보내지 못했어요." })); }
+                }} />}
               </View>
             </>
           )}
