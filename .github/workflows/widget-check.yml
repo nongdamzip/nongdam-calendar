@@ -11,4 +11,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
       - name: Type-check
-        run: xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 5 -target arm64-apple-ios17.0-simulator targets/widget/*.swift
+        run: xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -swift-version 5 -target arm64-apple-ios17.0-simulator targets/widget/*.swift
