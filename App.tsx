@@ -13,7 +13,7 @@ import { useBack, useInk } from "./src/components/ink";
 import { Hit, MonthGrid } from "./src/components/MonthGrid";
 import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
 import { copyEntry, movable, moveEntry, setCals as setActionCals, toggle } from "./src/lib/actions";
-import { MON, addMonths, dd, gridRange, longDay, plus, today } from "./src/lib/date";
+import { MON, addMonths, dd, gridRange, longDay, md, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
 import { planAlarms } from "./src/lib/notify";
@@ -264,6 +264,25 @@ function Home() {
     return (cache[cur] || []).concat(itemsIn(saved.items, gs, z), annsIn(saved.anns, gs, z)).filter((e) => !picked || picked.has(srcOf(e)));
   }, [cache, cur, saved.items, saved.anns, saved.shared, picked]);
   const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
+  // the to-do page, like a reminders list: what is late, then by day, then what has no day; a repeating one by its next day
+  const [showDone, setShowDone] = useState(false);
+  const todoList = useMemo(() => {
+    const n = today(), a = plus(n, -365), z = plus(n, 365);
+    const got = new Map<string, Entry>();
+    const take = (e: Entry) => {
+      if (!e.todo || (picked && !picked.has(srcOf(e))) || (tag && e.tag != tag)) return;
+      if (e.done && !(showDone && (!e.s || e.s >= plus(n, -30)))) return;
+      // a series shows only its next day not done, from today on
+      if (e.rec && (e.s < n || e.done)) return;
+      const k = e.rec ? "r" + (e.mid || e.id.split("@")[0]) + e.cal : e.id + e.cal;
+      const o = got.get(k);
+      if (!o || e.s < o.s) got.set(k, e);
+    };
+    itemsIn(saved.items, a, z).forEach(take);
+    Object.values(cache).flat().forEach(take);
+    return [...got.values()].sort((p, q) => +p.done - +q.done || (!p.s ? 1 : 0) - (!q.s ? 1 : 0) || p.s.localeCompare(q.s) || (p.made || 0) - (q.made || 0));
+  }, [saved.items, saved.shared, cache, picked, tag, showDone, now]);
+  const todoLeft = todoList.filter((e) => !e.done).length;
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
@@ -368,17 +387,22 @@ function Home() {
     },
     onPanResponderTerminate: () => settle(),
   })).current;
-  // a Mac trackpad's two-finger sideways drag: the month follows the fingers, then turns over
+  // a trackpad's two-finger sideways drag anywhere on the page: the month follows the fingers, then turns over
   const gridRef = useRef<any>(null);
+  const wheelOff = useRef(false);
+  wheelOff.current = todos || searching || !!q.trim();
   useEffect(() => {
-    const el: HTMLElement | null = Platform.OS == "web" ? gridRef.current : null;
-    if (!el?.addEventListener) return;
+    if (Platform.OS != "web" || typeof window == "undefined") return;
+    const el = window;
     // keep the browser from going back a page on a sideways swipe
     document.documentElement.style.overscrollBehaviorX = "none";
     document.body.style.overscrollBehaviorX = "none";
     let acc = 0, spent = false, quiet: any;
     const onWheel = (ev: WheelEvent) => {
       if (Math.abs(ev.deltaX) <= Math.abs(ev.deltaY) && !acc) return; // up and down: the page scrolls
+      // not over a sheet or popup, nor on the to-do page or the search
+      const node: HTMLElement | null = (scroll.current as any)?.getScrollableNode?.();
+      if (wheelOff.current || !node || !node.contains(ev.target as Node)) return;
       ev.preventDefault();
       clearTimeout(quiet);
       // after a turn, the rest of the swipe (and its momentum) is spent until the fingers rest
@@ -497,9 +521,14 @@ function Home() {
             <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           </>)}
           <View style={{ flex: 1 }} />
-          <Pressable onPress={() => setTodos(!todos)} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel="할일 모아 보기"
-            style={{ height: 44, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" }}>
-            <T style={{ fontSize: 15, fontFamily: todos ? FONT.bold : FONT.reg, borderBottomWidth: todos ? 2 : 0, borderColor: t.ink }}>{undated.filter((e) => !e.done).length ? `할일 ${undated.filter((e) => !e.done).length}` : "할일"}</T>
+          <Pressable onPress={() => setTodos(!todos)} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel={todoLeft ? `할일 ${todoLeft}개` : "할일"}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Tick color={t.ink} bg={t.bg} on={todos} />
+            {todoLeft > 0 && (
+              <View style={{ position: "absolute", top: 5, right: 2, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: t.sunc, alignItems: "center", justifyContent: "center" }}>
+                <T style={{ fontSize: 10, lineHeight: 12, fontFamily: FONT.bold, color: "#1d1d1b" }}>{todoLeft > 99 ? "99+" : todoLeft}</T>
+              </View>
+            )}
           </Pressable>
           <Pressable onPress={() => setSearching(true)} accessibilityRole="button" accessibilityLabel="검색" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Mag color={t.ink} />
@@ -528,12 +557,21 @@ function Home() {
             ))}
           </View>
         ) : todos ? (
-          <View style={{ paddingHorizontal: 12, paddingTop: 12, minHeight: 500 }}>
-            <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>날짜 없는 할일</T>
-            {tag && <T style={{ fontSize: 13, color: t.sub, marginBottom: 4 }}>{`${tag} 태그만 보는 중`}</T>}
-            {undated.map((e) => <EntryRow key={e.id} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} />)}
-            {!undated.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>날짜 없는 할일이 없어요.</T>}
-            <T style={{ fontSize: 13, color: t.sub, lineHeight: 19, marginTop: 16 }}>할일을 꾹 눌러 잘라낸 뒤 달력의 날짜를 누르면 그날로 옮겨져요.</T>
+          <View style={{ paddingHorizontal: 12, paddingTop: 4, minHeight: 500 }}>
+            {tag && <T style={{ fontSize: 13, color: t.sub, marginTop: 8 }}>{`${tag} 태그만 보는 중`}</T>}
+            {todoList.map((e, i) => {
+              const n = today(), head = (x: Entry) => (x.done ? "완료됨" : !x.s ? "날짜 없음" : x.s < n ? "지난 할일" : x.s == n ? "오늘" : x.s == plus(n, 1) ? "내일" : (x.s.slice(0, 4) != n.slice(0, 4) ? `${x.s.slice(0, 4)}년 ` : "") + longDay(x.s));
+              const h = head(e), ph = i ? head(todoList[i - 1]) : "";
+              return (
+                <View key={e.id + e.cal}>
+                  {h != ph && <T style={{ fontSize: h == "지난 할일" || h == "오늘" || h == "내일" || h == "날짜 없음" || h == "완료됨" ? 22 : 18, letterSpacing: -0.8, paddingTop: 22, paddingBottom: 2, color: h == "지난 할일" ? t.red : t.ink }}>{h}</T>}
+                  <EntryRow e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} />
+                  {h == "지난 할일" && <T style={{ fontSize: 12, color: t.sub, marginTop: -6, marginBottom: 6, fontFamily: FONT.mono }}>{md(e.s)}</T>}
+                </View>
+              );
+            })}
+            {!todoList.length && <T style={{ color: t.sub, paddingVertical: 24, fontSize: 15 }}>남은 할일이 없어요.</T>}
+            <Btn label={showDone ? "완료된 할일 숨기기" : "완료된 할일 보기"} onPress={() => setShowDone(!showDone)} style={{ alignSelf: "flex-start", marginTop: 16, paddingHorizontal: 0 }} textStyle={{ fontSize: 14, color: t.sub }} />
           </View>
         ) : (<>
         {tagList.length > 0 && (
@@ -592,12 +630,6 @@ function Home() {
           </Pressable>
         </View>
 
-        {undated.some((e) => !e.done) && (
-          <Pressable onPress={() => setTodos(true)} accessibilityRole="button" style={{ marginHorizontal: 12, marginTop: 8, paddingVertical: 14, borderTopWidth: 1, borderColor: t.hair, flexDirection: "row", alignItems: "center" }}>
-            <T style={{ flex: 1, fontSize: 16 }}>{`날짜 없는 할일 ${undated.filter((e) => !e.done).length}개`}</T>
-            <T style={{ fontSize: 18, color: t.sub }}>›</T>
-          </Pressable>
-        )}
         </>)}
       </ScrollView>
       <Fab label={todos ? "날짜 없는 할일 추가" : "선택한 날짜에 추가"} bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null, undated: todos })} />
@@ -1119,7 +1151,8 @@ function Home() {
 
   function after(k: string, src: string) {
     if (src) reveal(src);
-    if (k) { setSel(k); if (k.slice(0, 7) != cur.slice(0, 7)) setCur(k.slice(0, 7) + "-01"); }
+    // on the to-do page the month stays where it was
+    if (k && !todos) { setSel(k); if (k.slice(0, 7) != cur.slice(0, 7)) setCur(k.slice(0, 7) + "-01"); }
     if (G.ready()) { setCache((c) => ({ [cur]: c[cur] })); load(k && k.slice(0, 7) != cur.slice(0, 7) ? k.slice(0, 7) + "-01" : cur); }
     SP.syncSoon(cals, 2500);
     if (src && src != "todo" && src != "days" && src != "device") save({ calLast: src });
@@ -1136,6 +1169,15 @@ function Note({ t, children, retry }: { t: ReturnType<typeof useTheme>; children
 }
 
 /** a magnifier, drawn: a ring and a handle */
+/** a ticked box: the to-do page; filled while it is open */
+function Tick({ color, bg, on }: { color: string; bg: string; on: boolean }) {
+  return (
+    <View style={{ width: 18, height: 18, borderWidth: 1.6, borderColor: color, backgroundColor: on ? color : "transparent", alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 9, height: 5, marginTop: -3, borderLeftWidth: 1.6, borderBottomWidth: 1.6, borderColor: on ? bg : color, transform: [{ rotate: "-45deg" }] }} />
+    </View>
+  );
+}
+
 function Mag({ color }: { color: string }) {
   return (
     <View style={{ width: 20, height: 20 }}>
