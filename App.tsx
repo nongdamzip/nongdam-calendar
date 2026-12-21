@@ -125,7 +125,7 @@ function Home() {
   }, [cals]);
   const boot = useCallback(async () => {
     if (!G.signedIn()) return;
-    setMsg("구글 캘린더 불러오는 중…");
+    setMsg("구글 캘린더를 불러오는 중…");
     try {
       const list = await G.listCalendars();
       setCals(list); setActionCals(list);
@@ -344,7 +344,7 @@ function Home() {
 
   const openShare = async () => {
     const g = tag!, from = today(), to = plus(from, 183);
-    setShare({ open: true, text: "", info: "일정 모으는 중…" });
+    setShare({ open: true, text: "", info: "일정을 모으는 중…" });
     setPage({ busy: false, msg: "", arm: false });
     try {
       const gl = G.signedIn() ? (await Promise.all(cals.filter((c) => !c.hol).map((c) => G.listEvents(c, from, to)))).flat() : [];
