@@ -174,7 +174,7 @@ function Home() {
     if (!code) return;
     history.replaceState(null, "", location.pathname);
     if (!SP.isWidgetCode(code)) return;
-    SP.takeWidget(code).then(() => setWid({ open: true, code: true, busy: false, arm: false, msg: SP.syncInfo.err ? "위젯 연결 실패: " + SP.syncInfo.err : "이 기기에 위젯을 연결했어요." }));
+    SP.takeWidget(code).then(() => setWid({ open: true, code: true, busy: false, arm: false, msg: SP.syncInfo.err ? "위젯을 연결하지 못했어요. 잠시 후 다시 해 주세요." : "이 기기에 위젯을 연결했어요." }));
   }, []);
   // opened from a shared calendar's invite link (…/?join=…): join it (after logging in, if need be)
   useEffect(() => {
@@ -597,7 +597,7 @@ function Home() {
               ))}
               <Btn kind="danger" label={acct.arm ? "로그아웃할까요?" : "로그아웃"} disabled={acct.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
-                try { await SP.logOut(); accDone("로그아웃했어요."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "인터넷 연결을 확인해 주세요. (" + (e?.message || e) + ")" })); }
+                try { await SP.logOut(); accDone("로그아웃했어요."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "로그아웃하지 못했어요. 인터넷 연결을 확인해 주세요." })); }
               }} />
               {!acct.del ? (
                 <Btn label="계정 삭제" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ color: t.sub, fontSize: 14 }} onPress={() => setAcct({ ...acct, del: true, pw: "", msg: "" })} />

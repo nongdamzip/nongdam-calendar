@@ -339,8 +339,8 @@ export async function takeWidget(code: string) {
 let timer: ReturnType<typeof setTimeout> | undefined, running = false, again = false, calsNow: G.Cal[] = [];
 // pages written since the app opened: the first time, write even if nothing changed here, in case another copy wrote over it
 const sent = new Set<string>();
-/** what the last sync did, shown in the widget panel: when the widget was sent, and what went wrong */
-export const syncInfo = { build: "22", sent: "", vault: "", err: "" };
+/** what the last sync did: when the widget was sent, and what went wrong */
+export const syncInfo = { sent: "", vault: "", err: "" };
 const hhmm = () => new Date().toTimeString().slice(0, 5);
 /** send the widget and the pages now, even if nothing changed */
 export async function pushNow(cals?: G.Cal[]) {
@@ -726,7 +726,7 @@ async function syncFresh() {
   while (running) await new Promise((r) => setTimeout(r, 100));
   vaultSent = "";
   await syncNow();
-  if (syncInfo.vault.startsWith("실패")) throw new Error("동기화를 못 했어: " + syncInfo.vault);
+  if (syncInfo.vault.startsWith("실패")) throw new Error("동기화하지 못했어요. 인터넷 연결을 확인해 주세요.");
 }
 async function syncNow() {
   if (running) return void (again = true);

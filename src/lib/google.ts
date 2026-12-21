@@ -199,7 +199,7 @@ export const why = (e: any) =>
         ? "인터넷 연결이 없어 구글 캘린더를 불러오지 못했어요."
         : e.status == 429 || e.status == 403
           ? "요청이 많아요. 잠시 후 다시 해 주세요."
-          : "구글 캘린더가 요청을 거절했어: " + e.message.slice(0, 140)
+          : "구글 캘린더가 요청을 거절했어요. 잠시 후 다시 해 주세요."
     : "구글 캘린더에 연결하지 못했어요.";
 
 export type Cal = { id: string; name: string; full: string; hol: boolean; write: boolean };
