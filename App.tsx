@@ -406,12 +406,12 @@ function Home() {
           <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
           <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
           <View style={{ flex: 1 }} />
-          {SP.shareReady() && acct.ready && !acct.me && (
-            <Btn label="로그인" onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={{ fontSize: 13, textDecorationLine: "underline" }} />
+          {/* the app's account: its id, or a way to log in */}
+          {SP.shareReady() && acct.ready && (
+            <Btn label={acct.me || "로그인"} onPress={() => setAcct({ ...acct, open: true, msg: "", arm: false })} textStyle={acct.me ? { fontSize: 13, color: t.sub, fontFamily: FONT.mono } : { fontSize: 13, textDecorationLine: "underline" }} />
           )}
-          {signed || saved.ios ? (
-            <Btn label={signed ? (G.account() ? G.account().replace(/@.*/, "") : "구글 연결됨") + (saved.ios ? " · 애플" : "") : "애플 캘린더"} onPress={() => setExt({ open: true, msg: "" })} textStyle={{ fontSize: 13, color: t.sub }} />
-          ) : (
+          {/* other calendars, until one is connected (then from the settings) */}
+          {!signed && !saved.ios && (
             <Btn label="외부 캘린더 연결" kind="line" onPress={() => setExt({ open: true, msg: "" })} style={{ marginRight: 8, minHeight: 36 }} textStyle={{ fontSize: 13 }} />
           )}
         </View>
