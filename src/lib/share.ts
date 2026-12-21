@@ -6,6 +6,7 @@ import * as G from "./google";
 import { Entry, annNote, annsIn, itemsIn, roCals } from "./model";
 import { Role, Saved, Shared, getSaved, save, tagIndex } from "./store";
 import { own, toggle } from "./actions";
+import { ExtensionStorage } from "@bacons/apple-targets";
 
 // A project's share page: the app writes the project's schedule to Firestore,
 // the page at <SITE>/p/?id=<id> reads it (see public/p and README).
@@ -184,7 +185,7 @@ export async function closePage(tag: string) {
 // runs; when Google cannot be reached it keeps the Google part it sent last.
 // Like a share page it is read by anyone who has its code, so the code is long and random.
 export type FeedItem = { k: string; n: string; t: string; s: string; f: string; st: string; et: string; d?: 1; p?: 1; note?: string; g?: 1; h?: 1; b?: 1; c?: string; i?: string };
-export type Feed = { v: 1; updated: string; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
+export type Feed = { v: 1; updated: string; at?: number; from: string; to: string; items: FeedItem[]; slots: Record<string, number> };
 const newCode = () => [...Crypto.getRandomBytes(16)].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 /** the name a to-do's tick goes by in checks/<widget code>: the widget writes it, the app reads it */
 const checkKey = (e: Entry) => "c_" + [e.src, e.cal, e.id, e.s].join("|").replace(/[^A-Za-z0-9_]/g, "_");
@@ -216,7 +217,23 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
     .sort((p, q) => (p.s || "9").localeCompare(q.s || "9") || p.st.localeCompare(q.st));
   // each project's colour slot, as the month shows it
   const slots = Object.fromEntries([...new Set(items.map((x) => x.t).filter(Boolean))].map((t) => [t, tagIndex(t) % 6]));
-  return { v: 1, updated: today(), from, to, items, slots };
+  return { v: 1, updated: today(), at: Date.now(), from, to, items, slots };
+}
+
+// ---- the app's own widgets (iPhone) ----
+// The app keeps the same feed in the App Group, where its widgets read it at once; with the
+// widget code they also fetch the feed themselves, for changes made on other devices.
+export const APP_GROUP = "group.com.nongdam.calendar";
+const shelf = Platform.OS == "ios" ? new ExtensionStorage(APP_GROUP) : undefined;
+let shelved = "";
+function shelve(f: Feed) {
+  if (!shelf) return;
+  const h = feedHash(f) + getSaved().widget;
+  if (h == shelved) return;
+  shelf.set("feed", JSON.stringify(f));
+  shelf.set("code", getSaved().widget || "");
+  shelved = h;
+  ExtensionStorage.reloadWidget();
 }
 const feedHash = (f: Feed) => JSON.stringify(f.items) + JSON.stringify(f.slots) + f.from;
 /** make the widget's feed (or keep the old one), fill it, and give back its code */
@@ -654,8 +671,18 @@ async function syncNow() {
       } catch {
         // next time
       }
+    }
+    let feed: Feed | undefined;
+    if (shelf) {
       try {
-        const f = await buildFeed(calsNow);
+        shelve((feed = await buildFeed(calsNow)));
+      } catch {
+        // next time
+      }
+    }
+    if (wid) {
+      try {
+        const f = feed ?? (await buildFeed(calsNow));
         if (!sent.has(wid) || getSaved().shareHash[wid] != feedHash(f)) {
           await putDoc(wid, JSON.stringify(f));
           sent.add(wid);

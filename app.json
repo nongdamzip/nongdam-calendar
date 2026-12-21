@@ -11,6 +11,11 @@
       "bundleIdentifier": "com.nongdam.calendar",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.nongdam.calendar"
+        ]
       }
     },
     "android": {
@@ -46,7 +51,8 @@
         {
           "contactsPermission": "연락처에 저장된 생일과 기념일을 달력에 보여주려고 읽어요."
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "scheme": [
       "nongdam",

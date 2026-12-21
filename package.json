@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@bacons/apple-targets": "^5.0.0",
     "@expo-google-fonts/dm-mono": "^0.4.2",
     "@expo-google-fonts/inter-tight": "^0.4.2",
     "@expo/metro-runtime": "~58.0.19",
