@@ -712,22 +712,35 @@ async function applyChecks(wid: string, cals: G.Cal[]) {
   const r = await fetch(checksUrl(wid));
   if (!r.ok) return;
   const fields: Record<string, { stringValue?: string }> = (await r.json())?.fields || {};
-  const keys = Object.keys(fields);
-  if (!keys.length) return;
+  if (!Object.keys(fields).length) return;
+  await applyTicks(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.stringValue == "1"])), cals);
+  // done: empty the list, so a tick is applied once
+  await fetch(checksUrl(wid), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
+}
+/** ticks made on this iPhone's widgets: they wait in the App Group ("pending"), no code or server needed */
+async function applyLocalTicks(cals: G.Cal[]) {
+  const raw = shelf?.get("pending");
+  if (!raw) return;
+  let p: Record<string, string> = {};
+  try { p = JSON.parse(raw); } catch {}
+  shelf!.remove("pending");
+  if (Object.keys(p).length) await applyTicks(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v == "1"])), cals);
+}
+/** tick or untick the to-dos named (by checkKey) as the widget asks */
+async function applyTicks(want: Record<string, boolean>, cals: G.Cal[]) {
+  const keys = Object.keys(want);
   const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1);
   let todos = itemsIn(getSaved().items, from, to).filter((e) => e.kind == "todo");
   if (keys.some((k) => !todos.some((e) => checkKey(e) == k)) && G.usable(cals).length)
     todos = todos.concat((await Promise.all(G.usable(cals).map((c) => G.listEvents(c, from, plus(to, 1))))).flat().filter((e) => e.kind == "todo"));
   let google = false;
   for (const k of keys) {
-    const e = todos.find((x) => checkKey(x) == k), want = fields[k].stringValue == "1";
-    if (e && e.done != want) {
+    const e = todos.find((x) => checkKey(x) == k);
+    if (e && e.done != want[k]) {
       await toggle(e);
       if (e.src == "google") google = true;
     }
   }
-  // done: empty the list, so a tick is applied once
-  await fetch(checksUrl(wid), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
   if (google) afterChecks();
 }
 /** a whole sync that starts now (after one that is under way) */
@@ -750,6 +763,7 @@ async function syncNow() {
     // after the vault: the widget may have come with the account. On an iPhone the app's widgets
     // always have a code, so that ticks reach the app and other devices keep them up to date
     if (shelf && !getSaved().widget && syncInfo.vault.startsWith("ok")) save({ widget: newCode(), widgetT: Date.now() });
+    try { await applyLocalTicks(calsNow); } catch {}
     const wid = getSaved().widget;
     if (wid) {
       try {

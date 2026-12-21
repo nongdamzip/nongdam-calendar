@@ -140,6 +140,10 @@ struct Tick: AppIntent {
     let v = ticks[id] == "1" ? "0" : "1"
     ticks[id] = v
     shelf?.set(ticks, forKey: "ticks")
+    // for the app, which takes them when it next opens: no code or server needed on this iPhone
+    var pending = (shelf?.string(forKey: "pending")?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
+    pending[id] = v
+    if let d = try? JSONSerialization.data(withJSONObject: pending) { shelf?.set(String(data: d, encoding: .utf8), forKey: "pending") }
     if let code = shelf?.string(forKey: "code"), !code.isEmpty,
        let url = URL(string: SHARES.replacingOccurrences(of: "/shares/", with: "/checks/") + code + "?updateMask.fieldPaths=" + id) {
       var req = URLRequest(url: url)
