@@ -361,7 +361,7 @@ export async function pushNow(cals?: G.Cal[]) {
 // ---- what is kept on the phone, shared between its copies ----
 // On an iPhone the home-screen app and Safari keep separate copies (a widget's link opens Safari).
 // Both use the same Firebase account, so each puts its copy in vault/<account> and takes in the other's.
-type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone"> & { alarms?: Saved["alarms"] } & { google?: Saved["google"]; widget?: { code: string; t: number }; defCal?: Saved["defCal"] };
+type Vault = Pick<Saved, "items" | "anns" | "hues" | "tags" | "mod" | "gone"> & { runs?: Saved["runs"] } & { alarms?: Saved["alarms"] } & { google?: Saved["google"]; widget?: { code: string; t: number }; defCal?: Saved["defCal"] };
 const vaultUrl = (uid: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/vault/${uid}`;
 function merge(a: Vault, b: Vault): Vault {
   const gone: Record<string, number> = {}, old = Date.now() - 90 * 864e5;
@@ -383,9 +383,15 @@ function merge(a: Vault, b: Vault): Vault {
   const google = (a.google?.t ?? 0) >= (b.google?.t ?? 0) ? a.google : b.google;
   const widget = (a.widget?.t ?? 0) >= (b.widget?.t ?? 0) ? a.widget : b.widget;
   const defCal = (a.defCal?.t ?? 0) >= (b.defCal?.t ?? 0) ? a.defCal : b.defCal;
-  return { items, anns, hues: { ...b.hues, ...a.hues }, alarms: { ...b.alarms, ...a.alarms }, tags: { ...b.tags, ...a.tags }, mod, gone, ...(google ? { google } : {}), ...(widget?.t ? { widget } : {}), ...(defCal?.t ? { defCal } : {}) };
+  const runs: Saved["runs"] = {};
+  for (const x of [b.runs, a.runs]) for (const [g, rs] of Object.entries(x || {})) {
+    const m = new Map((runs[g] || []).map((r) => [r.from, r]));
+    for (const r of rs) m.set(r.from, r);
+    runs[g] = [...m.values()].sort((p, q) => (p.from < q.from ? -1 : 1));
+  }
+  return { items, anns, runs, hues: { ...b.hues, ...a.hues }, alarms: { ...b.alarms, ...a.alarms }, tags: { ...b.tags, ...a.tags }, mod, gone, ...(google ? { google } : {}), ...(widget?.t ? { widget } : {}), ...(defCal?.t ? { defCal } : {}) };
 }
-const vaultOf = (s: Saved): Vault => ({ items: s.items, anns: s.anns, hues: s.hues, alarms: s.alarms, tags: s.tags, mod: s.mod, gone: s.gone, google: s.google, ...(s.widgetT ? { widget: { code: s.widget, t: s.widgetT } } : {}), ...(s.defCal?.t ? { defCal: s.defCal } : {}) });
+const vaultOf = (s: Saved): Vault => ({ items: s.items, anns: s.anns, runs: s.runs, hues: s.hues, alarms: s.alarms, tags: s.tags, mod: s.mod, gone: s.gone, google: s.google, ...(s.widgetT ? { widget: { code: s.widget, t: s.widgetT } } : {}), ...(s.defCal?.t ? { defCal: s.defCal } : {}) });
 // Other devices (a computer's browser, the iPhone app) have their own Firebase accounts. They join with a code:
 // the data then lives in sync/<code>, and vault/<account> only says which code ({"link": code}).
 // Whoever knows the code can read and change it, so it is long and never shown in a page or a feed.

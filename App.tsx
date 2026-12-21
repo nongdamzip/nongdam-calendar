@@ -648,7 +648,7 @@ function Home() {
               const on = g ? g == tag : !tag;
               return (
                 <Pressable key={g || "*"} onPress={() => setTag(g == tag || !g ? null : g)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  style={{ flexGrow: 1, minHeight: 40, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", backgroundColor: g ? back(g) : t.soft, borderBottomWidth: on ? 4 : 0, borderColor: t.ink }}>
+                  style={{ flexGrow: 1, minHeight: 40, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", backgroundColor: g ? back(g, cur.slice(0, 7) + "-31") : t.soft, borderBottomWidth: on ? 4 : 0, borderColor: t.ink }}>
                   <T style={{ fontSize: 14, fontFamily: on ? FONT.bold : FONT.reg }}>{l}</T>
                 </Pressable>
               );

@@ -28,12 +28,14 @@ export type Saved = {
   alarms: Record<string, number>;
   tagUse: Record<string, number>; // project tag -> when it was last put on something here, for the quick picks
   weekMon: boolean; // the month starts its weeks on Monday
+  // a project name used again later: from that day on it is a new project with its own colour slot (by start day, oldest first)
+  runs: Record<string, { from: string; slot: number }[]>;
 };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false, runs: {} };
 let ready = false;
 const subs = new Set<() => void>();
 
@@ -71,14 +73,22 @@ export const isReady = () => ready;
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /** the colour slot of a project tag (pure: tags are registered with ensureTags) */
-export const tagIndex = (g: string) => state.tags[g] ?? [...g].reduce((n, c) => n + c.charCodeAt(0), 0);
+export const tagIndex = (g: string, day?: string) => {
+  const r = day ? (state.runs?.[g] || []).filter((x) => x.from <= day).pop() : (state.runs?.[g] || []).slice(-1)[0];
+  return r ? r.slot : state.tags[g] ?? [...g].reduce((n, c) => n + c.charCodeAt(0), 0);
+};
+/** the colour slot no project has yet */
+export const nextSlot = (s: Saved = state) => Math.max(-1, ...Object.values(s.tags), ...Object.values(s.runs || {}).flat().map((r) => r.slot)) + 1;
+/** start project g again from day `from`, in a new colour */
+export const newRun = (g: string, from: string) =>
+  save((s) => ({ runs: { ...s.runs, [g]: [...(s.runs?.[g] || []).filter((r) => r.from != from), { from, slot: nextSlot(s) }].sort((a, b) => (a.from < b.from ? -1 : 1)) } }));
 /** give each new project tag the next colour slot, in the order they are first seen */
 export const ensureTags = (gs: string[]) => {
   const nw = [...new Set(gs)].filter((g) => g && !(g in state.tags));
   if (!nw.length) return;
   save((s) => {
     const tags = { ...s.tags };
-    for (const g of nw) tags[g] = Math.max(-1, ...Object.values(tags)) + 1;
+    for (const g of nw) tags[g] = nextSlot({ ...s, tags });
     return { tags };
   });
 };

@@ -8,7 +8,7 @@ import { quick } from "../lib/quick";
 import { Cal, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
-import { getSaved, save, useSaved } from "../lib/store";
+import { getSaved, newRun, nextSlot, save, useSaved } from "../lib/store";
 import { FONT, SW, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Btn, Field, Label, Seg, T, When } from "./ui";
@@ -53,6 +53,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [pop, setPop] = useState<"" | "color" | "cal">("");
   // project tags are not listed (a client may be watching): typing shows the ones that match
   const [tagTyped, setTagTyped] = useState(false);
+  // "+ 새 색으로": the same project name starts again as a new project from this day
+  const [fresh, setFresh] = useState(false);
   // a new event's or to-do's title that says when ("내일 3시 회의") sets the day and time, unless turned off
   const [qOff, setQOff] = useState("");
   const [arm, setArm] = useState(false);
@@ -88,7 +90,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (e?.note) m.push("note");
     if (e && e.priv != (e.kind == "todo")) m.push("priv");
     if (e && own(e)) m.push("color");
-    setMore(m); setAdding(false); setPop(""); setTagTyped(false);
+    setMore(m); setAdding(false); setPop(""); setTagTyped(false); setFresh(false);
     setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
     if (e?.rec && !((e.hol && !e.ann) || e.locked))
       seriesOf(e).then((m) => {
@@ -125,6 +127,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     try {
       await fn();
       const g = tg.replace(/[\[\]]/g, "").trim();
+      if (g && fresh) newRun(g, (qUse?.s) || s || today());
       if (g) save({ tagUse: { ...getSaved().tagUse, [g]: Date.now() } });
       onSaved(z, src); onClose();
     }
@@ -206,9 +209,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const has = (k: string) => more.includes(k);
   const tq = tg.replace(/[\[\]]/g, "").trim().toLowerCase();
   const tagHits = !tagTyped || !tq ? [] : Object.keys(tags)
-    .filter((g) => g.toLowerCase().includes(tq) && g.toLowerCase() != tq)
+    .filter((g) => g.toLowerCase().includes(tq))
     // most recently used first; ones never picked here, newest made first
     .sort((p, q) => (tagUse?.[q] || 0) - (tagUse?.[p] || 0) || tags[q] - tags[p]);
+  const tagDay = s || today();
+  const same = tagTyped && tq ? Object.keys(tags).find((g) => g.toLowerCase() == tq) : undefined;
+  const newBack = t.bgs[nextSlot() % t.bgs.length];
+  const tagBack = fresh ? newBack : back(tg in tags ? tg : "", tagDay);
   const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
   const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
@@ -243,12 +250,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </View>
               )}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                <Pill label="색" on={pop == "color"} onPress={() => setPop(pop == "color" ? "" : "color")} fill={col || back(tg in tags ? tg : "")} />
+                <Pill label="색" on={pop == "color"} onPress={() => setPop(pop == "color" ? "" : "color")} fill={col || tagBack} />
                 {calOk && <Pill label={calName || "캘린더"} on={pop == "cal"} onPress={() => setPop(pop == "cal" ? "" : "cal")} />}
               </View>
               {pop == "color" && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-                  <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: back(tg in tags ? tg : "") }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
+                  <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: tagBack }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
                   {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
                 </View>
               )}
@@ -302,16 +309,24 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     </View>
                   )}
                   <Label>프로젝트 태그</Label>
-                  <Field value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
+                  <Field value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); setFresh(false); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
+                  {fresh && !tagTyped && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>이 날짜부터 새 색으로 보여요. 예전 일정은 원래 색 그대로예요.</T>}
                   {tagHits.length > 0 && (
                     <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: t.line }}>
                       {tagHits.map((g, i) => (
-                        <Pressable key={g} onPress={() => { setTg(g); setTagTyped(false); }} accessibilityRole="button"
+                        <Pressable key={g} onPress={() => { setTg(g); setTagTyped(false); setFresh(false); }} accessibilityRole="button"
                           style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderColor: t.hair }}>
-                          <View style={{ width: 12, height: 12, backgroundColor: back(g) }} />
+                          <View style={{ width: 12, height: 12, backgroundColor: back(g, tagDay) }} />
                           <T style={{ fontSize: 15, flex: 1 }} numberOfLines={1}>{g}</T>
                         </Pressable>
                       ))}
+                      {!!same && (
+                        <Pressable onPress={() => { setTg(same); setTagTyped(false); setFresh(true); }} accessibilityRole="button"
+                          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: 1, borderColor: t.hair }}>
+                          <View style={{ width: 12, height: 12, backgroundColor: newBack }} />
+                          <T style={{ fontSize: 15, flex: 1, color: t.blue }} numberOfLines={1}>+ {same} 새 색으로</T>
+                        </Pressable>
+                      )}
                     </View>
                   )}
                   {!isTodo && has("loc") && (
