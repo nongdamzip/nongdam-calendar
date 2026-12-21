@@ -430,7 +430,7 @@ async function fs(path: string, auth: Record<string, string>, init: RequestInit 
 const mask = (keys: string[]) => keys.map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
 async function auth0() {
   const w = await token();
-  if (!accountId()) throw new Error("먼저 NONGDAM Cal 아이디로 로그인해줘.");
+  if (!accountId()) throw new Error("먼저 NongdamTime 아이디로 로그인해줘.");
   return { w, auth: { Authorization: `Bearer ${w.id}` } };
 }
 const rnd = (n: number) => {
@@ -513,7 +513,7 @@ async function setPeople(id: string, people: Shared["people"], extra: Record<str
   await fs(`/cals/${id}?${mask(Object.keys(fields))}`, auth, { method: "PATCH", body: JSON.stringify({ fields }) });
   await syncFresh();
 }
-/** invite someone by their NONGDAM Cal id */
+/** invite someone by their NongdamTime id */
 export async function inviteId(id: string, who: string, role: Role) {
   const { auth } = await auth0();
   const name = who.trim().toLowerCase();

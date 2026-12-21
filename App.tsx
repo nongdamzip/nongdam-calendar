@@ -411,7 +411,7 @@ function Home() {
         )}
         {SP.shareReady() && acct.ready && !acct.me && (
           <Pressable onPress={() => setAcct({ ...acct, open: true, msg: "" })} accessibilityRole="button">
-            <Note t={t}>이 기기는 로그인 전이라 할일·일정이 여기에만 저장돼. NONGDAM Cal 아이디로 로그인하면 다른 기기와 맞춰져. 눌러서 로그인 →</Note>
+            <Note t={t}>이 기기는 로그인 전이라 할일·일정이 여기에만 저장돼. NongdamTime 아이디로 로그인하면 다른 기기와 맞춰져. 눌러서 로그인 →</Note>
           </Pressable>
         )}
 
@@ -453,7 +453,7 @@ function Home() {
             {Object.entries(saved.shared).map(([id, c]) => (
               <Btn key={id} label={`${c.name} · ${ROLE[c.role]}`} onPress={() => { setMenu(false); setSc({ open: true, id, name: c.name, who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
             ))}
-            {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 NONGDAM Cal 아이디가 있어야 쓸 수 있어." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
+            {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 NongdamTime 아이디가 있어야 쓸 수 있어." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
             {sources.map(([id, n]) => {
               const on = !picked || picked.has(id);
@@ -564,7 +564,7 @@ function Home() {
       <Modal visible={acct.open} transparent animationType="slide" onRequestClose={() => setAcct({ ...acct, open: false })}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setAcct({ ...acct, open: false })} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
-          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "NONGDAM Cal 계정"}</T>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "NongdamTime 계정"}</T>
           {acct.me ? (
             <>
               <T style={{ fontSize: 15 }}>아이디 <T style={{ fontFamily: FONT.mono }}>{acct.me}</T></T>
@@ -684,7 +684,7 @@ function Home() {
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"한 줄에 하나씩 붙여넣어줘. 이미 있는 건 건너뛰어.\n12/23 최민진 생일\n12/29 박예송 생일 1992   ← 태어난 해\n음 8/15 할머니 생신   ← 음력 (윤달은 음윤)"}</T>
           {CT.contactsAvailable() && (
             <Btn kind="line" label="폰 연락처에서 생일 불러오기" style={{ alignSelf: "flex-start" }} onPress={async () => {
-              if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처를 볼 수 없어. 설정 > NONGDAM Cal > 연락처를 켜줘." }));
+              if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처를 볼 수 없어. 설정 > NongdamTime > 연락처를 켜줘." }));
               const n = await CT.syncContacts();
               if (n > 0) { reveal("days"); SP.syncSoon(); }
               setImp((o) => ({ ...o, msg: n > 0 ? `연락처의 생일·기념일 ${n}개를 넣었어. 연락처가 바뀌면 알아서 따라 바뀌어.` : "연락처에 생일이나 기념일이 없어." }));

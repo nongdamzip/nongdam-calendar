@@ -4,7 +4,7 @@
 module.exports = (config) => ({
   type: "widget",
   name: "NongdamWidget",
-  displayName: "NONGDAM Cal",
+  displayName: "NongdamTime",
   bundleIdentifier: ".widget",
   deploymentTarget: "17.0",
   frameworks: ["SwiftUI", "WidgetKit"],

@@ -122,7 +122,7 @@ func order(_ a: Item, _ b: Item) -> Bool {
 }
 func empty(_ feed: Feed?) -> some View {
   VStack(spacing: 4) {
-    Text(feed == nil ? "NONGDAM Cal을 한 번 열어줘" : "다가오는 일정 없음").font(.system(size: 14, weight: .semibold)).foregroundColor(INK)
+    Text(feed == nil ? "NongdamTime 앱을 한 번 열어줘" : "다가오는 일정 없음").font(.system(size: 14, weight: .semibold)).foregroundColor(INK)
     Text(feed == nil ? "앱이 일정을 위젯에 넣어줘" : "앱에서 일정을 넣어봐").font(.system(size: 12)).foregroundColor(SUB)
   }.frame(maxWidth: .infinity, maxHeight: .infinity)
 }
