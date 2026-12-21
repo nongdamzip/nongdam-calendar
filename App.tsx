@@ -71,7 +71,9 @@ function Home() {
   const [msg, setMsg] = useState("");
   // copy, cut and paste; and an entry of the day's list dragged onto a day of the month
   const [clip, setClip] = useState<{ e: Entry; cut: boolean } | null>(null);
-  const [hold, setHold] = useState<{ e?: Entry; day?: string } | null>(null);
+  const [hold, setHold0] = useState<{ e?: Entry; day?: string } | null>(null);
+  const holdAt = useRef(0);
+  const setHold = (h: { e?: Entry; day?: string } | null) => { if (h) holdAt.current = Date.now(); setHold0(h); };
   const [drag, setDrag] = useState<{ e: Entry; x: number; y: number; to: string | null } | null>(null);
   const hitRef = useRef<Hit | null>(null), dragRef = useRef(drag);
   dragRef.current = drag;
@@ -550,7 +552,11 @@ function Home() {
             </View>
           )}
           {dayList.map(rowOf)}
-          {!dayList.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
+          {/* the empty space under the day's entries: pressed or held, it pastes there */}
+          <Pressable onPress={() => clip && setHold({ day: sel })} onLongPress={() => setHold({ day: sel })} delayLongPress={420} accessibilityRole="button" accessibilityLabel={clip ? "이 날짜에 붙여넣기" : "빈 칸"}
+            style={{ minHeight: 64, paddingVertical: 12, ...(Platform.OS == "web" ? { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } : null) } as any}>
+            {!dayList.length && <T style={{ color: t.sub, fontSize: 15 }}>{tag ? `${tag} 일정 없음` : "일정 없음"}</T>}
+          </Pressable>
         </View>
 
         {undated.length > 0 && (
@@ -972,7 +978,8 @@ function Home() {
 
       {/* a held entry: copy or cut it; a day, with something copied: paste it there */}
       <Modal visible={!!hold} transparent animationType="fade" onRequestClose={() => setHold(null)}>
-        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setHold(null)} accessibilityLabel="닫기">
+        {/* a phone's browser sends a click right after the finger lifts: it must not shut the menu it opened */}
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => Date.now() - holdAt.current > 500 && setHold(null)} accessibilityLabel="닫기">
           <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 4, maxWidth: 360, width: "100%", alignSelf: "center" }}>
             <T numberOfLines={2} style={{ fontSize: 18, letterSpacing: -0.6, marginBottom: 6 }}>{hold?.e ? hold.e.name : hold?.day ? longDay(hold.day) : ""}</T>
             {hold?.e ? (
@@ -987,7 +994,9 @@ function Home() {
                 <Btn kind="solid" label="붙여넣기" onPress={() => paste(hold.day!)} />
                 <Btn kind="line" label={clip.cut ? "잘라내기 취소" : "복사 취소"} onPress={() => { setClip(null); setHold(null); }} />
               </>
-            ) : null}
+            ) : (
+              <T style={{ fontSize: 14, color: t.sub, lineHeight: 20 }}>일정을 꾹 눌러 복사하거나 잘라낸 뒤 붙여넣을 수 있어요.</T>
+            )}
             <Btn label="닫기" onPress={() => setHold(null)} style={{ alignSelf: "flex-end", marginTop: 4 }} />
           </Pressable>
         </Pressable>

@@ -10,6 +10,13 @@ import { T } from "./ui";
 export type Drag = { begin: (e: Entry, x: number, y: number) => void; move: (x: number, y: number) => void; end: (x: number, y: number) => void; cancel: () => void };
 const row = { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 } as const;
 const fine = Platform.OS == "web" && typeof matchMedia == "function" && matchMedia("(pointer: fine)").matches;
+// on a phone's browser a held finger must not scroll the page while it drags
+let holding = false, pressing = false;
+if (Platform.OS == "web" && typeof document != "undefined") {
+  document.addEventListener("touchmove", (v) => holding && v.cancelable && v.preventDefault(), { passive: false });
+  // nor open the browser's own long-press menu
+  document.addEventListener("contextmenu", (v) => pressing && v.preventDefault());
+}
 
 /** one line of the day sheet: a tick for a to-do, then when and what.
  *  A long press opens onHold; held and moved, the line is dragged (drag) */
@@ -21,15 +28,17 @@ export function EntryRow({ e, onOpen, onTick, onHold, drag }: { e: Entry; onOpen
   const grab = (x: number, y: number) => {
     const s = g.current;
     s.held = true;
+    holding = true;
     if (drag) drag.begin(e, x, y);
   };
-  const stop = () => { clearTimeout(g.current.timer); setDown(false); };
+  const stop = () => { clearTimeout(g.current.timer); holding = false; setTimeout(() => (pressing = false), 50); setDown(false); };
   const hold = onHold || drag ? {
     onStartShouldSetResponder: () => true,
     onResponderGrant: (v: GestureResponderEvent) => {
       const [x, y] = pt(v), s = g.current;
       Object.assign(s, { x, y, held: false, moving: false, gone: false });
       setDown(true);
+      pressing = true;
       s.timer = setTimeout(() => grab(s.x, s.y), 420);
     },
     onResponderMove: (v: GestureResponderEvent) => {
@@ -54,7 +63,8 @@ export function EntryRow({ e, onOpen, onTick, onHold, drag }: { e: Entry; onOpen
       }
     },
     onResponderTerminationRequest: () => !g.current.held,
-    onResponderTerminate: () => { stop(); if (g.current.held) drag?.cancel(); },
+    // a browser that opens its own long-press menu takes the touch away: a hold still opens ours
+    onResponderTerminate: () => { const s = g.current; stop(); if (s.held) { drag?.cancel(); if (!s.moving) onHold?.(); } },
   } : null;
   const c = useInk()(e);
   const n = (e.tag ? `[${e.tag}] ` : "") + e.name;
@@ -74,7 +84,7 @@ export function EntryRow({ e, onOpen, onTick, onHold, drag }: { e: Entry; onOpen
         accessibilityActions: onHold ? [{ name: "longpress", label: "복사·잘라내기" }] : undefined,
         onAccessibilityAction: (a: any) => a.nativeEvent.actionName == "longpress" && onHold?.(),
         style: hold
-          ? { ...row, opacity: down ? 0.6 : 1, ...(Platform.OS == "web" ? { cursor: "pointer", userSelect: "none" } : null) }
+          ? { ...row, opacity: down ? 0.6 : 1, ...(Platform.OS == "web" ? { cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", touchAction: "pan-y" } : null) }
           : ({ pressed }: { pressed: boolean }) => ({ ...row, opacity: pressed ? 0.6 : 1 }),
       } as any, <>
         {!e.todo && (
