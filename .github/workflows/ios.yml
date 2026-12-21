@@ -9,6 +9,10 @@ on:
         description: "Send the build to TestFlight (the app must exist in App Store Connect)"
         type: boolean
         default: false
+      first:
+        description: "First build: let EAS make the signing certificate"
+        type: boolean
+        default: false
       app_id:
         description: "The app's Apple ID in App Store Connect (a number), for TestFlight"
         type: string
@@ -36,7 +40,30 @@ jobs:
           P8: ${{ secrets.ASC_KEY_P8 }}
       - run: npx eas-cli@latest whoami
       - name: Build
+        if: ${{ !inputs.first }}
         run: npx eas-cli@latest build --platform ios --profile production --non-interactive --wait
+      # EAS makes the signing certificate and profile only when it runs interactively, so the
+      # first build runs in a pseudo-terminal and takes each question's default answer.
+      - name: First build (makes the signing certificate)
+        if: ${{ inputs.first }}
+        run: |
+          sudo apt-get install -y -qq expect >/dev/null
+          cat > first.exp <<'X'
+          set timeout 2400
+          log_user 1
+          spawn npx eas-cli@latest build --platform ios --profile production --wait
+          expect {
+            -re {\(Y/n\)} { send "y\r"; exp_continue }
+            -re {\(y/N\)} { send "\r"; exp_continue }
+            -re {arrow-keys|Use arrow} { send "\r"; exp_continue }
+            -re {Apple ID:|Password|Team ID|Provider} { puts "\n>> asked for something only you can answer"; exit 2 }
+            timeout { exit 3 }
+            eof
+          }
+          catch wait r
+          exit [lindex $r 3]
+          X
+          expect first.exp
       - name: Send to TestFlight
         if: inputs.submit
         run: |
