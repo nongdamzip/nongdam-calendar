@@ -12,7 +12,7 @@ import { Drag, EntryRow } from "./src/components/EntryRow";
 import { useBack, useInk } from "./src/components/ink";
 import { Hit, MonthGrid } from "./src/components/MonthGrid";
 import { Bar, Btn, Fab, Seg, T } from "./src/components/ui";
-import { copyEntry, movable, moveEntry, setCals as setActionCals, toggle } from "./src/lib/actions";
+import { copyEntry, movable, moveEntry, remove, setCals as setActionCals, toggle } from "./src/lib/actions";
 import { MON, addMonths, dd, gridRange, longDay, md, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
@@ -265,23 +265,33 @@ function Home() {
   }, [cache, cur, saved.items, saved.anns, saved.shared, picked]);
   const shown = useMemo(() => live.filter((e) => (e.hol ? !tag : !tag || e.tag == tag)), [live, tag]);
   // the to-do page, like a reminders list: what is late, then by day, then what has no day; a repeating one by its next day
-  const [showDone, setShowDone] = useState(false);
-  const todoList = useMemo(() => {
+  // which list: what is left, or what is done (and, there, the lines picked for deleting)
+  const [doneTab, setDoneTab] = useState(false);
+  const [pick, setPick] = useState<Set<string> | null>(null);
+  const [wipe, setWipe] = useState({ arm: "", busy: false });
+  // a to-do just ticked stays a moment, struck through, before it leaves the list
+  const [linger, setLinger] = useState<Set<string>>(new Set());
+  const todoAll = useMemo(() => {
     const n = today(), a = plus(n, -365), z = plus(n, 365);
-    const got = new Map<string, Entry>();
+    const got = new Map<string, Entry>(), done: Entry[] = [];
     const take = (e: Entry) => {
       if (!e.todo || (picked && !picked.has(srcOf(e))) || (tag && e.tag != tag)) return;
-      if (e.done && !(showDone && (!e.s || e.s >= plus(n, -30)))) return;
+      if (e.done && !e.rec && !got.has("d" + e.id + e.cal)) { got.set("d" + e.id + e.cal, e); done.push(e); }
+      if (e.done && !linger.has(e.id + e.cal)) return;
       // a series shows only its next day not done, from today on
-      if (e.rec && (e.s < n || e.done)) return;
+      if (e.rec && (e.s < n || (e.done && !linger.has(e.id + e.cal)))) return;
       const k = e.rec ? "r" + (e.mid || e.id.split("@")[0]) + e.cal : e.id + e.cal;
       const o = got.get(k);
       if (!o || e.s < o.s) got.set(k, e);
     };
     itemsIn(saved.items, a, z).forEach(take);
     Object.values(cache).flat().forEach(take);
-    return [...got.values()].sort((p, q) => +p.done - +q.done || (!p.s ? 1 : 0) - (!q.s ? 1 : 0) || p.s.localeCompare(q.s) || (p.made || 0) - (q.made || 0));
-  }, [saved.items, saved.shared, cache, picked, tag, showDone, now]);
+    const left = [...got.entries()].filter(([k]) => k[0] != "d").map(([, e]) => e)
+      .sort((p, q) => (!p.s ? 1 : 0) - (!q.s ? 1 : 0) || p.s.localeCompare(q.s) || (p.made || 0) - (q.made || 0));
+    done.sort((p, q) => (q.s || "9").localeCompare(p.s || "9") || (q.made || 0) - (p.made || 0));
+    return { left, done };
+  }, [saved.items, saved.shared, cache, picked, tag, linger, now]);
+  const todoList = todoAll.left, doneList = todoAll.done;
   const todoLeft = todoList.filter((e) => !e.done).length;
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...(tag ? [tag] : [])])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tag, saved.tags]);
@@ -427,6 +437,20 @@ function Home() {
     if (e.locked) return setEdit({ open: true, entry: e });
     try { await toggle(e); if (e.src == "google") load(cur); SP.syncSoon(cals); } catch (err) { setMsg("체크를 저장하지 못했어요. " + G.why(err)); }
   };
+  const tickLater = (e: Entry) => {
+    const k = e.id + e.cal;
+    if (!e.done) { setLinger((l) => new Set(l).add(k)); setTimeout(() => setLinger((l) => { const m = new Set(l); m.delete(k); return m; }), 1600); }
+    tick(e);
+  };
+  const drop = async (list: Entry[]) => {
+    setWipe({ arm: "", busy: true });
+    let bad = 0;
+    for (const e of list) { try { await remove(e, "one"); } catch { bad++; } }
+    setWipe({ arm: "", busy: false });
+    setPick(null);
+    if (bad) setMsg(`${bad}개를 삭제하지 못했어요.`);
+    after("", "");
+  };
   const put = async (e: Entry, to: string, cut: boolean) => {
     try {
       if (cut) { if (!movable(e)) throw new Error("이 일정은 옮길 수 없어요."); await moveEntry(e, to); }
@@ -558,20 +582,45 @@ function Home() {
           </View>
         ) : todos ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 4, minHeight: 500 }}>
+            <Seg style={{ marginTop: 8 }} items={[[0, todoLeft ? `남은 할일 ${todoLeft}` : "남은 할일"], [1, doneList.length ? `완료됨 ${doneList.length}` : "완료됨"]]} on={(v) => !!v == doneTab} pick={(v) => { setDoneTab(!!v); setPick(null); setWipe({ arm: "", busy: false }); }} />
             {tag && <T style={{ fontSize: 13, color: t.sub, marginTop: 8 }}>{`${tag} 태그만 보는 중`}</T>}
-            {todoList.map((e, i) => {
-              const n = today(), head = (x: Entry) => (x.done ? "완료됨" : !x.s ? "날짜 없음" : x.s < n ? "지난 할일" : x.s == n ? "오늘" : x.s == plus(n, 1) ? "내일" : (x.s.slice(0, 4) != n.slice(0, 4) ? `${x.s.slice(0, 4)}년 ` : "") + longDay(x.s));
-              const h = head(e), ph = i ? head(todoList[i - 1]) : "";
-              return (
-                <View key={e.id + e.cal}>
-                  {h != ph && <T style={{ fontSize: h == "지난 할일" || h == "오늘" || h == "내일" || h == "날짜 없음" || h == "완료됨" ? 22 : 18, letterSpacing: -0.8, paddingTop: 22, paddingBottom: 2, color: h == "지난 할일" ? t.red : t.ink }}>{h}</T>}
-                  <EntryRow e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} />
-                  {h == "지난 할일" && <T style={{ fontSize: 12, color: t.sub, marginTop: -6, marginBottom: 6, fontFamily: FONT.mono }}>{md(e.s)}</T>}
+            {!doneTab ? (<>
+              {todoList.map((e, i) => {
+                const n = today(), head = (x: Entry) => (!x.s ? "날짜 없음" : x.s < n ? "지난 할일" : x.s == n ? "오늘" : x.s == plus(n, 1) ? "내일" : (x.s.slice(0, 4) != n.slice(0, 4) ? `${x.s.slice(0, 4)}년 ` : "") + longDay(x.s));
+                const h = head(e), ph = i ? head(todoList[i - 1]) : "";
+                return (
+                  <View key={e.id + e.cal}>
+                    {h != ph && <T style={{ fontSize: h == "지난 할일" || h == "오늘" || h == "내일" || h == "날짜 없음" ? 22 : 18, letterSpacing: -0.8, paddingTop: 22, paddingBottom: 2, color: h == "지난 할일" ? t.red : t.ink }}>{h}</T>}
+                    <EntryRow e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tickLater(e)} onHold={() => setHold({ e })} onDone={() => tickLater(e)} onDelete={() => drop([e])} />
+                    {h == "지난 할일" && <T style={{ fontSize: 12, color: t.sub, marginTop: -6, marginBottom: 6, fontFamily: FONT.mono }}>{md(e.s)}</T>}
+                  </View>
+                );
+              })}
+              {!todoList.length && <T style={{ color: t.sub, paddingVertical: 24, fontSize: 15 }}>남은 할일이 없어요.</T>}
+              {todoList.length > 0 && <T style={{ fontSize: 12, color: t.sub, marginTop: 14, lineHeight: 18 }}>오른쪽으로 밀면 완료, 왼쪽으로 밀면 삭제할 수 있어요.</T>}
+            </>) : (<>
+              {doneList.length > 0 && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 10, flexWrap: "wrap" }}>
+                  {pick ? (<>
+                    <Btn label={pick.size == doneList.length ? "모두 해제" : "모두 고르기"} onPress={() => setPick(pick.size == doneList.length ? new Set() : new Set(doneList.map((e) => e.id + e.cal)))} textStyle={{ fontSize: 14 }} />
+                    <View style={{ flex: 1 }} />
+                    <Btn label="취소" onPress={() => { setPick(null); setWipe({ arm: "", busy: false }); }} textStyle={{ fontSize: 14, color: t.sub }} />
+                    <Btn kind="danger" disabled={!pick.size || wipe.busy} label={wipe.busy ? "삭제하는 중…" : wipe.arm == "pick" ? `${pick.size}개 정말 삭제` : `${pick.size}개 삭제`}
+                      onPress={() => (wipe.arm == "pick" ? drop(doneList.filter((e) => pick.has(e.id + e.cal))) : setWipe({ arm: "pick", busy: false }))} textStyle={{ fontSize: 14 }} />
+                  </>) : (<>
+                    <Btn label="선택" onPress={() => { setPick(new Set()); setWipe({ arm: "", busy: false }); }} textStyle={{ fontSize: 14 }} />
+                    <View style={{ flex: 1 }} />
+                    <Btn kind="danger" disabled={wipe.busy} label={wipe.busy ? "삭제하는 중…" : wipe.arm == "all" ? `${doneList.length}개 모두 삭제할까요? 한 번 더 누르기` : "전체 삭제"}
+                      onPress={() => (wipe.arm == "all" ? drop(doneList) : setWipe({ arm: "all", busy: false }))} textStyle={{ fontSize: 14 }} />
+                  </>)}
                 </View>
-              );
-            })}
-            {!todoList.length && <T style={{ color: t.sub, paddingVertical: 24, fontSize: 15 }}>남은 할일이 없어요.</T>}
-            <Btn label={showDone ? "완료된 할일 숨기기" : "완료된 할일 보기"} onPress={() => setShowDone(!showDone)} style={{ alignSelf: "flex-start", marginTop: 16, paddingHorizontal: 0 }} textStyle={{ fontSize: 14, color: t.sub }} />
+              )}
+              {doneList.map((e) => {
+                const k = e.id + e.cal, on = !!pick?.has(k), flip = () => setPick((p) => { const m = new Set(p || []); on ? m.delete(k) : m.add(k); return m; });
+                return <EntryRow key={k} e={e} picked={pick ? on : undefined} onOpen={pick ? flip : () => setEdit({ open: true, entry: e })} onTick={pick ? flip : () => tick(e)} onDone={pick ? undefined : () => tick(e)} onDelete={pick ? undefined : () => drop([e])} />;
+              })}
+              {!doneList.length && <T style={{ color: t.sub, paddingVertical: 24, fontSize: 15 }}>완료한 할일이 없어요.</T>}
+            </>)}
           </View>
         ) : (<>
         {tagList.length > 0 && (

@@ -383,7 +383,10 @@ struct TodayView: View {
   let e: Entry
   var body: some View {
     let today = key(e.date), m = cal.dateComponents([.month, .day, .weekday], from: e.date), slots = e.feed?.slots ?? [:]
-    let items = (e.feed?.items ?? []).filter { !$0.name.isEmpty && $0.on(today) }
+    // to-dos left from earlier days come first, then the day's own
+    let late = (e.feed?.items ?? []).filter { $0.kind == "todo" && !$0.done && !ticked($0) && !$0.name.isEmpty && !$0.start.isEmpty && $0.end < today }
+      .sorted { $0.start < $1.start }
+    let items = late + (e.feed?.items ?? []).filter { !$0.name.isEmpty && $0.on(today) }
       .sorted { ($0.kind == "todo" && ticked($0)) != ($1.kind == "todo" && ticked($1)) ? !($0.kind == "todo" && ticked($0)) : order($0, $1) }
     let shown = Array(items.prefix(4)), more = items.count - shown.count
     return VStack(alignment: .leading, spacing: 3) {
@@ -399,13 +402,13 @@ struct TodayView: View {
       if shown.isEmpty {
         Text(e.feed == nil ? "앱을 열어 주세요" : "오늘 일정 없음").font(.system(size: 13, weight: .semibold)).foregroundColor(GRAY).padding(.top, 4)
       }
-      ForEach(Array(shown.enumerated()), id: \.offset) { _, x in line(x, slots) }
+      ForEach(Array(shown.enumerated()), id: \.offset) { _, x in line(x, slots, today) }
       if more > 0 { Text("+\(more)").font(.system(size: 10, weight: .semibold)).foregroundColor(GRAY) }
       Spacer(minLength: 0)
     }.padding(12)
   }
-  func line(_ x: Item, _ slots: [String: Int]) -> some View {
-    let o = look(x, slots), done = x.kind == "todo" && ticked(x)
+  func line(_ x: Item, _ slots: [String: Int], _ today: String) -> some View {
+    let o = look(x, slots), done = x.kind == "todo" && ticked(x), late = x.kind == "todo" && x.end < today
     return HStack(spacing: 4) {
       if x.kind == "todo", let i = x.i {
         Button(intent: Tick(id: i)) {
@@ -413,6 +416,9 @@ struct TodayView: View {
         }.buttonStyle(.plain)
       } else if x.timed {
         Text(x.st ?? "").font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundColor(GRAY).fixedSize()
+      }
+      if late && !done {
+        Text(md(x.start)).font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundColor(RED).fixedSize()
       }
       Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .semibold))
         .foregroundColor(done ? GRAY : x.kind == "todo" || x.timed ? INK : o.fg).strikethrough(done).lineLimit(1)
