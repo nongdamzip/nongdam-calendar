@@ -29,7 +29,8 @@ service cloud.firestore {
     // What the app keeps on the phone, so its copies (Safari, the home-screen app) stay the same: only its own account.
     match /vault/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
-      allow list, delete: if false;
+      allow list: if false;
+      allow delete: if request.auth != null && request.auth.uid == uid; // deleting the account
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['json'])
         && request.resource.data.json is string
@@ -95,11 +96,13 @@ service cloud.firestore {
         && now().people.diff(was().people).affectedKeys().hasOnly([me()])
         && !(me() in now().people);
       allow delete: if hasId() && shared() && resource.data.owner == me();
+      allow delete: if hasId() && cal == me(); // deleting the account
     }
     // An id -> its account, so an owner can invite someone by id. Each account writes its own once.
     match /users/{id} {
       allow get: if request.auth != null;
-      allow list, update, delete: if false;
+      allow list, update: if false;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid; // deleting the account
       allow create: if request.auth != null && request.auth.token.email == id + '@nongdamcal.app'
         && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
     }

@@ -113,6 +113,37 @@ export async function logOut() {
   roCals.clear();
   save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, shared: {}, widget: "", widgetT: 0, shares: {}, shareHash: {}, widgetG: [] });
 }
+/**
+ * Delete the account and what it keeps on the server: its calendar, its pages and widget feed, the shared
+ * calendars it owns (it leaves the others), its id. Asks for the password again, as Firebase wants a fresh sign-in.
+ */
+export async function deleteAccount(pw: string) {
+  const id = accountId();
+  if (!id) throw new Error("로그인한 계정이 없어.");
+  try { await keep(await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB.key}`, { email: emailOf(id), password: pw, returnSecureToken: true })); }
+  catch (e) { throw authErr(e); }
+  clearTimeout(timer);
+  const w = who!, auth = { Authorization: `Bearer ${w.id}` }, s = getSaved();
+  const quiet = (p: Promise<unknown>) => p.catch(() => {});
+  // pages and the widget's feed
+  for (const doc of [...Object.values(s.shares), s.widget].filter(Boolean)) await quiet(dropDoc(doc));
+  // shared calendars: the ones it owns go, the others it leaves
+  for (const [cal, sh] of Object.entries(s.shared)) await quiet(sh.owner == w.uid ? fs(`/cals/${cal}`, auth, { method: "DELETE" }) : leaveShared(cal));
+  // its own calendar, the copy kept for Safari and the id; where the rules do not let a document go, it is emptied
+  const gone = async (path: string, empty: string) => {
+    try { await fs(path, auth, { method: "DELETE" }); }
+    catch { await quiet(fs(path + "?updateMask.fieldPaths=json", auth, { method: "PATCH", body: JSON.stringify({ fields: { json: { stringValue: empty } } }) })); }
+  };
+  await gone(`/cals/${w.uid}`, JSON.stringify(EMPTY));
+  await gone(`/vault/${w.uid}`, "");
+  await quiet(fs(`/users/${id}`, auth, { method: "DELETE" }));
+  await post(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${FB.key}`, { idToken: w.id });
+  who = null; vaultSent = ""; linkInfo.code = "";
+  await kv.set(WK, "");
+  await kv.set(LK, "");
+  roCals.clear();
+  save({ items: [], anns: [], hues: {}, tags: {}, mod: {}, gone: {}, shared: {}, widget: "", widgetT: 0, shares: {}, shareHash: {}, widgetG: [], google: { email: "", t: Date.now() } });
+}
 const docUrl = (id: string) => `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/shares/${id}`;
 async function putDoc(id: string, json: string) {
   const w = await token();

@@ -70,10 +70,10 @@ function Home() {
   const [pull, setPull] = useState(0);
   const [wid, setWid] = useState<{ open: boolean; busy: boolean; msg: string; arm: boolean }>({ open: false, busy: false, msg: "", arm: false });
   const [fresh, setFresh] = useState(false);
-  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false });
+  const [acct, setAcct] = useState({ open: false, busy: false, msg: "", id: "", pw: "", me: "", arm: false, ready: false, del: false });
   useEffect(() => { SP.loadAccount().then((me) => setAcct((o) => ({ ...o, me, ready: true }))); }, []);
   const accDone = (msg: string) => {
-    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false }));
+    setAcct((o) => ({ ...o, busy: false, pw: "", msg, me: SP.accountId(), arm: false, del: false }));
     // the account's Google calendar comes back by itself (on the web, a quick trip to Google and back)
     if (SP.accountId() && !G.signedIn() && !G.adopt(getSaved().google) && G.webResume(getSaved().google.email)) return;
     setSigned(G.signedIn());
@@ -573,6 +573,27 @@ function Home() {
                 if (!acct.arm) return setAcct({ ...acct, arm: true });
                 try { await SP.logOut(); accDone("로그아웃했어."); } catch (e: any) { setAcct((o) => ({ ...o, arm: false, msg: "인터넷 연결을 확인하고 다시 해줘. (" + (e?.message || e) + ")" })); }
               }} />
+              {!acct.del ? (
+                <Btn label="계정 삭제" disabled={acct.busy} style={{ alignSelf: "flex-start" }} textStyle={{ color: t.sub, fontSize: 14 }} onPress={() => setAcct({ ...acct, del: true, pw: "", msg: "" })} />
+              ) : (
+                <>
+                  <T style={{ fontSize: 13, color: t.red, lineHeight: 19 }}>{"계정과 계정에 저장된 일정·할일·구간·기념일, 공유 페이지와 위젯, 내가 만든 공유 캘린더가 모두 지워지고 되돌릴 수 없어. 구글 캘린더의 일정은 구글에 그대로 남아.\n지우려면 비밀번호를 한 번 더 넣어줘."}</T>
+                  <TextInput value={acct.pw} onChangeText={(v) => setAcct({ ...acct, pw: v, msg: "" })} placeholder="비밀번호" placeholderTextColor={t.sub} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoComplete="password"
+                    style={{ minHeight: 44, fontSize: 15, color: t.ink, backgroundColor: t.soft, borderWidth: 1, borderColor: t.line, paddingHorizontal: 12, fontFamily: FONT.reg }} />
+                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    <Btn kind="danger" label={acct.busy ? "지우는 중…" : "계정 영구 삭제"} disabled={acct.busy || !acct.pw} onPress={async () => {
+                      setAcct({ ...acct, busy: true, msg: "" });
+                      try {
+                        await SP.deleteAccount(acct.pw);
+                        await G.signOut().catch(() => {});
+                        setAcct((o) => ({ ...o, del: false }));
+                        accDone("계정을 지웠어.");
+                      } catch (e: any) { setAcct((o) => ({ ...o, busy: false, msg: e?.message || "지우지 못했어." })); }
+                    }} />
+                    <Btn label="그만두기" disabled={acct.busy} onPress={() => setAcct({ ...acct, del: false, pw: "", msg: "" })} />
+                  </View>
+                </>
+              )}
             </>
           ) : (
             <>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NongdamTime 개인정보처리방침 · Privacy Policy</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfaf5;--ink:#1d1d1b;--sub:#625f55;--hair:#e4e0d3;--acc:#5145a3}
+@media (prefers-color-scheme:dark){:root{--bg:#17181d;--ink:#f0ecdf;--sub:#a9a598;--hair:#303138;--acc:#b9b0f0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 22px 80px}
+.mast{display:flex;align-items:center;gap:14px;margin-bottom:36px}.mast b{font-size:44px;font-weight:300;letter-spacing:-1px}.mast i{flex:1;height:2px;background:var(--ink)}.mast span{font-size:14px;color:var(--sub);text-align:right}
+h1{font-size:30px;letter-spacing:-.6px;margin:0 0 6px}h2{font-size:19px;margin:40px 0 8px;padding-top:18px;border-top:1px solid var(--hair)}h3{font-size:16px;margin:22px 0 4px}
+p,li{color:var(--ink)}small,.sub{color:var(--sub)}a{color:var(--acc)}ul{padding-left:20px}nav{margin:28px 0;display:flex;gap:18px;flex-wrap:wrap}
+.lang{margin-top:64px;padding-top:8px;border-top:2px solid var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<div class="mast"><b>NongdamTime</b><i></i><span>개인정보처리방침<br />Privacy Policy</span></div>
+<p class="sub">시행일 2026년 12월 21일 · <a href="#en">English below</a></p>
+
+<h1>개인정보처리방침</h1>
+<p>NongdamTime(웹 <a href="https://cal.nongdam.work/">cal.nongdam.work</a>, iPhone 앱 NongdamTime, 이하 "앱")은 할일·일정·기념일을 한 달력에서 보고 관리하는 앱입니다. 이 방침은 앱이 어떤 정보를 왜 쓰고, 어디에 두고, 어떻게 지울 수 있는지 설명합니다. 앱은 광고를 싣지 않고, 이용 행태를 추적하는 분석 도구를 쓰지 않으며, 어떤 정보도 팔지 않습니다.</p>
+
+<h2>1. 앱이 다루는 정보</h2>
+<h3>직접 넣은 내용</h3>
+<p>할일, 일정, 기간 일정, 생일·기념일, 프로젝트 태그와 색. 처음에는 쓰는 기기에만 저장됩니다.</p>
+<h3>NongdamTime 계정 (선택)</h3>
+<p>아이디와 비밀번호로 계정을 만들면, 위 내용이 여러 기기에서 맞춰지도록 계정에 저장됩니다. 계정은 Google Firebase 인증을 쓰며, 실제 이메일 주소는 받지 않습니다(아이디로 만든 내부 주소만 씁니다). 비밀번호는 Firebase가 보관하고 앱 운영자는 볼 수 없습니다.</p>
+<h3>Google 캘린더 연결 (선택)</h3>
+<p>Google 계정을 연결하면 다음 권한을 요청합니다.</p>
+<ul>
+<li><b>기본 정보와 이메일 주소</b> (openid, email): 어떤 Google 계정이 연결됐는지 앱에 표시하려고 씁니다.</li>
+<li><b>Google 캘린더</b> (https://www.googleapis.com/auth/calendar): 내 캘린더 목록과 일정을 읽어 달력에 함께 보여주고, 사용자가 앱에서 직접 만들거나 고치거나 지운 일정을 그 캘린더에 반영합니다. 사용자가 하지 않은 변경은 하지 않습니다.</li>
+</ul>
+<p>로그인 상태를 유지하기 위한 Google 토큰은 기기와, 계정이 있으면 계정 동기화 데이터에 저장됩니다. 토큰을 새로 받는 과정은 앱 운영자가 관리하는 Google Apps Script 중계 서버를 거치는데, 이 서버는 토큰을 저장하지 않고 Google에 전달만 합니다. Google 일정 내용은 화면을 그리려고 기기에 잠시 보관하며, 사용자가 위젯이나 공유 페이지를 켰을 때만 아래 4번처럼 서버에 복사됩니다.</p>
+<h3>연락처 (iPhone 앱, 선택)</h3>
+<p>사용자가 "폰 연락처에서 생일·기념일 불러오기"를 누르고 허용한 경우에만, 연락처의 이름과 생일·기념일 날짜만 기기에서 읽어 기념일로 넣습니다. 전화번호, 주소, 메모 등 다른 연락처 정보는 읽지도 저장하지도 않습니다. 이렇게 넣은 기념일은 다른 기념일처럼 계정에 동기화됩니다.</p>
+
+<h2>2. Google 사용자 데이터의 제한적 사용</h2>
+<p>NongdamTime이 Google API에서 받은 정보를 쓰고 다른 앱으로 옮기는 방식은 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 서비스 사용자 데이터 정책</a>과 그 제한적 사용(Limited Use) 요건을 따릅니다. Google 데이터는 달력에 일정을 보여주고 사용자가 요청한 일정 변경을 하는 데에만 씁니다. 광고에 쓰거나, 사람이 읽거나, 다른 곳에 팔거나 넘기지 않으며, AI 모델 학습에도 쓰지 않습니다.</p>
+
+<h2>3. 저장 위치와 보관 기간</h2>
+<p>계정 데이터, 위젯 데이터, 공유 페이지는 Google Firebase(Google Cloud)의 Cloud Firestore에 저장됩니다. 데이터는 사용자가 지우거나 계정을 삭제할 때까지 보관되고, 지우면 바로 삭제됩니다.</p>
+
+<h2>4. 사용자가 켜는 공유 기능</h2>
+<ul>
+<li><b>홈 화면 위젯:</b> 위젯을 켜면 앞뒤 몇 달의 일정이 추측하기 어려운 긴 코드 주소에 저장되고, 위젯이 그 주소를 읽습니다. iPhone 앱의 위젯은 같은 내용을 기기 안의 공유 저장소(App Group)에서 바로 읽습니다.</li>
+<li><b>공유 페이지·공유 캘린더:</b> 사용자가 만든 경우에만, 고른 프로젝트의 일정이 링크로 공유됩니다. "비공개"로 표시한 항목은 공유 페이지에서 빠집니다.</li>
+</ul>
+<p>이 주소를 아는 사람은 내용을 볼 수 있으니, 링크는 믿는 사람에게만 주세요. 위젯이나 공유를 끄면 저장된 내용이 지워집니다.</p>
+
+<h2>5. 제3자 제공</h2>
+<p>정보를 제3자에게 팔거나 제공하지 않습니다. 앱을 운영하는 데 필요한 서비스 제공자로 Google(Firebase, Google Cloud, Google Apps Script)과 Apple(App Store, TestFlight)을 씁니다. 법령에 따라 요구되는 경우는 예외입니다.</p>
+
+<h2>6. 삭제와 연결 해제</h2>
+<ul>
+<li>할일·일정·기념일은 앱에서 언제든 지울 수 있습니다.</li>
+<li>Google 연결은 앱 메뉴에서 끊을 수 있고, 그때 토큰도 Google에서 취소됩니다. <a href="https://myaccount.google.com/permissions">Google 계정 권한 페이지</a>에서도 언제든 해제할 수 있습니다.</li>
+<li>연락처 접근은 iPhone 설정 → NongdamTime → 연락처에서 끌 수 있습니다.</li>
+<li>계정과 계정의 모든 데이터 삭제는 앱의 계정 화면에서 하거나, 아래 문의처로 요청하면 처리합니다.</li>
+</ul>
+
+<h2>7. 어린이</h2>
+<p>앱은 만 14세 미만 어린이를 대상으로 하지 않으며, 어린이의 정보를 일부러 모으지 않습니다.</p>
+
+<h2>8. 변경과 문의</h2>
+<p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알립니다. 문의: <a href="https://github.com/nongdamzip/nongdam-calendar/issues">github.com/nongdamzip/nongdam-calendar/issues</a></p>
+
+<div class="lang" id="en">
+<h1>Privacy Policy</h1>
+<p class="sub">Effective December 21, 2026</p>
+<p>NongdamTime (the web app at <a href="https://cal.nongdam.work/">cal.nongdam.work</a> and the NongdamTime iPhone app, "the app") shows your to-dos, events and anniversaries in one calendar. This policy explains what the app uses, why, where it is kept and how to delete it. The app shows no ads, uses no analytics or tracking tools, and sells no information.</p>
+
+<h2>1. Information the app handles</h2>
+<h3>What you enter</h3>
+<p>To-dos, events, multi-day ranges, birthdays and anniversaries, project tags and colours. They are stored on your device first.</p>
+<h3>NongdamTime account (optional)</h3>
+<p>If you create an account with an ID and password, the above is stored in your account so your devices stay in sync. Accounts use Google Firebase Authentication; no real email address is collected (only an internal address made from your ID). Passwords are held by Firebase and cannot be seen by the operator.</p>
+<h3>Google Calendar (optional)</h3>
+<p>When you connect a Google account, the app asks for:</p>
+<ul>
+<li><b>Basic profile and email address</b> (openid, email): to show which Google account is connected.</li>
+<li><b>Google Calendar</b> (https://www.googleapis.com/auth/calendar): to read your calendar list and events and show them in the app's calendar, and to create, change or delete events in those calendars when you do so in the app. The app makes no change you did not make.</li>
+</ul>
+<p>Google tokens that keep you signed in are stored on your device and, if you have an account, in your account's sync data. Token refreshes pass through a Google Apps Script relay run by the operator, which forwards them to Google and stores nothing. Google event data is kept on your device to draw the calendar, and copied to the server only when you turn on a widget or a share page (section 4).</p>
+<h3>Contacts (iPhone app, optional)</h3>
+<p>Only when you tap "import birthdays and anniversaries from contacts" and allow access, the app reads each contact's name and birthday/anniversary dates on the device and adds them as anniversaries. No phone numbers, addresses, notes or other contact details are read or stored. These anniversaries sync with your account like any other.</p>
+
+<h2>2. Limited Use of Google user data</h2>
+<p>NongdamTime's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google data is used only to show your events in the calendar and to make the changes you ask for. It is not used for advertising, not read by humans, not sold or transferred to others, and not used to train AI models.</p>
+
+<h2>3. Where it is kept, and for how long</h2>
+<p>Account data, widget data and share pages are stored in Cloud Firestore on Google Firebase (Google Cloud). They are kept until you delete them or your account, and deleted at once when you do.</p>
+
+<h2>4. Sharing you turn on</h2>
+<ul>
+<li><b>Home Screen widget:</b> when on, the events of the months around today are stored at an address with a long, hard-to-guess code, which the widget reads. The iPhone app's own widgets read the same data from shared storage on the device (an App Group).</li>
+<li><b>Share pages and shared calendars:</b> only when you create them, the events of the project you choose are shared by link. Items marked private are left out of share pages.</li>
+</ul>
+<p>Anyone with such an address can read it, so share links only with people you trust. Turning a widget or share off deletes what was stored.</p>
+
+<h2>5. Third parties</h2>
+<p>No information is sold or given to third parties. The app relies on Google (Firebase, Google Cloud, Google Apps Script) and Apple (App Store, TestFlight) as service providers, except where the law requires otherwise.</p>
+
+<h2>6. Deleting and disconnecting</h2>
+<ul>
+<li>Delete any to-do, event or anniversary in the app at any time.</li>
+<li>Disconnect Google from the app's menu, which also revokes the token, or at any time on your <a href="https://myaccount.google.com/permissions">Google Account permissions page</a>.</li>
+<li>Turn contacts access off in iPhone Settings → NongdamTime → Contacts.</li>
+<li>Delete your account and all its data from the account screen in the app, or ask at the contact below.</li>
+</ul>
+
+<h2>7. Children</h2>
+<p>The app is not directed at children under 14 and does not knowingly collect their information.</p>
+
+<h2>8. Changes and contact</h2>
+<p>Changes to this policy are posted on this page with a new effective date. Contact: <a href="https://github.com/nongdamzip/nongdam-calendar/issues">github.com/nongdamzip/nongdam-calendar/issues</a></p>
+</div>
+<nav><a href="/about/">NongdamTime 소개 · About</a><a href="/">앱 열기 · Open the app</a></nav>
+</main>
+</body>
+</html>
