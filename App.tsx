@@ -75,7 +75,7 @@ function Home() {
   const [hold, setHold0] = useState<{ e?: Entry; day?: string } | null>(null);
   const holdAt = useRef(0);
   const setHold = (h: { e?: Entry; day?: string } | null) => { if (h) holdAt.current = Date.now(); setHold0(h); };
-  const [drag, setDrag] = useState<{ e: Entry; x: number; y: number; to: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ e: Entry; x: number; y: number; to: string | null; flip?: number } | null>(null);
   const hitRef = useRef<Hit | null>(null), dragRef = useRef(drag), scrollY = useRef(0);
   dragRef.current = drag;
   const [signed, setSigned] = useState(G.signedIn());
@@ -358,7 +358,8 @@ function Home() {
     return () => { node.removeEventListener("touchstart", start); node.removeEventListener("touchmove", move); node.removeEventListener("touchend", end); node.removeEventListener("touchcancel", end); };
   }, []);
 
-  const go = (n: number) => { const c = addMonths(cur, n); setCur(c); setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
+  // while an entry is dragged the picked day (and its list, where the drag began) stays
+  const go = (n: number) => { const c = addMonths(cur, n); setCur(c); if (!dragRef.current) setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
   const goRef = useRef(go); goRef.current = go;
   // the month slides out and the next one slides in
   const slideX = useRef(new Animated.Value(0)).current, fade = useRef(new Animated.Value(1)).current;
@@ -466,9 +467,17 @@ function Home() {
     put(e, day, cut);
   };
   // a finger held near the top or bottom of the screen scrolls the page, so the month can be reached from far down
-  const auto = useRef({ y: 0, timer: 0 as any });
+  const auto = useRef({ x: 0, y: 0, side: 0, since: 0, timer: 0 as any });
   const edge = () => {
     const a = auto.current, h = Dimensions.get("window").height;
+    // held at the month's left or right edge: the month turns, and again while it is held there
+    const side = dragRef.current ? hitRef.current?.side(a.x, a.y) ?? 0 : 0;
+    if (side != a.side) { a.side = side; a.since = Date.now(); setDrag((d) => d && { ...d, flip: side }); }
+    else if (side && Date.now() - a.since > 600 && !slideRef.current) {
+      a.since = Date.now() + 400;
+      slideFn.current(side);
+      setTimeout(() => { hitRef.current?.measure(); setDrag((d) => d && { ...d, to: hitRef.current?.at(d.x, d.y) ?? null }); }, 450);
+    }
     const v = a.y < 140 ? -Math.ceil((140 - a.y) / 8) : a.y > h - 120 ? Math.ceil((a.y - (h - 120)) / 8) : 0;
     if (!v || !dragRef.current) return;
     const top = Math.max(0, scrollY.current + v);
@@ -479,8 +488,8 @@ function Home() {
     setDrag((d) => d && { ...d, to: hitRef.current?.at(d.x, d.y) ?? null });
   };
   const dragger: Drag = {
-    begin: (e, x, y) => { hitRef.current?.measure(); setDrag({ e, x, y, to: null }); auto.current.y = y; clearInterval(auto.current.timer); auto.current.timer = setInterval(edge, 16); },
-    move: (x, y) => { auto.current.y = y; setDrag((d) => d && { ...d, x, y, to: hitRef.current?.at(x, y) ?? null }); },
+    begin: (e, x, y) => { hitRef.current?.measure(); setDrag({ e, x, y, to: null, flip: 0 }); Object.assign(auto.current, { x, y, side: 0 }); clearInterval(auto.current.timer); auto.current.timer = setInterval(edge, 16); },
+    move: (x, y) => { auto.current.x = x; auto.current.y = y; setDrag((d) => d && { ...d, x, y, to: hitRef.current?.at(x, y) ?? null }); },
     cancel: () => { clearInterval(auto.current.timer); setDrag(null); },
     end: (x, y) => {
       clearInterval(auto.current.timer);
@@ -490,7 +499,9 @@ function Home() {
     },
   };
   const rowOf = (e: Entry) => <EntryRow key={e.id + e.cal} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} drag={movable(e) ? dragger : undefined} />;
-  const dayList = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
+  const dayList0 = shown.filter((e) => e.s && e.s <= sel && e.f >= sel).sort((p, q) => ORD[p.kind] - ORD[q.kind] || late(p, q) || p.st.localeCompare(q.st));
+  // the line being dragged stays in the list even when the month turns under it (its touch lives there)
+  const dayList = drag && drag.e.s && !dayList0.some((e) => e.id + e.cal == drag.e.id + drag.e.cal) ? [...dayList0, drag.e] : dayList0;
   const undated = shown.filter((e) => e.src == "device" && !e.s).sort((p, q) => +p.done - +q.done || (p.made || 0) - (q.made || 0));
 
   const openShare = async () => {
@@ -1124,11 +1135,11 @@ function Home() {
         // the entry as it looks in the list, in its own colours
         const c = ink(drag.e), e = drag.e, plain = e.todo || e.kind == "range" || !!e.ann || e.hol;
         return (
-          <View pointerEvents="none" style={{ position: "absolute", left: drag.x - 20, top: drag.y - 44, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View pointerEvents="none" style={{ position: "absolute", top: drag.y - 44, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: 4, ...(drag.x > width / 2 ? { right: Math.max(4, width - drag.x - 20), flexDirection: "row-reverse" } : { left: Math.max(4, drag.x - 20) }) }}>
             <View style={{ flexShrink: 1, backgroundColor: plain ? t.bg : c.b, borderWidth: plain ? 1.5 : 0, borderColor: e.todo ? t.ink : c.c, paddingHorizontal: 8, paddingVertical: 4, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }}>
               <T numberOfLines={1} style={{ fontSize: 15, color: e.todo ? t.ink : plain ? c.c : c.tx }}>{(e.tag ? `[${e.tag}] ` : "") + (!plain && !e.all ? "· " : "") + e.name}</T>
             </View>
-            {drag.to && <T style={{ fontSize: 12, fontFamily: FONT.mono, color: t.bg, backgroundColor: t.ink, paddingHorizontal: 5, paddingVertical: 2 }}>{`→ ${+drag.to.slice(5, 7)}/${+drag.to.slice(8)}`}</T>}
+            {(drag.flip || drag.to) && <T style={{ fontSize: 12, fontFamily: FONT.mono, color: t.bg, backgroundColor: t.ink, paddingHorizontal: 5, paddingVertical: 2 }}>{drag.flip ? (drag.flip > 0 ? "다음 달 ›" : "‹ 지난 달") : `→ ${+drag.to!.slice(5, 7)}/${+drag.to!.slice(8)}`}</T>}
           </View>
         );
       })()}

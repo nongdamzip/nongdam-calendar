@@ -9,7 +9,7 @@ import { T } from "./ui";
 const MAX = 5, HEAD = 26, ONE = 17, RANGE = 17;
 
 /** the month: weeks of seven days with each entry drawn across the days it covers */
-export type Hit = { measure: () => void; at: (x: number, y: number) => string | null };
+export type Hit = { measure: () => void; at: (x: number, y: number) => string | null; side: (x: number, y: number) => -1 | 0 | 1 };
 
 /** the month: weeks of seven days with each entry drawn across the days it covers.
  *  hit finds the day under a point on the screen (for dropping); drop is the day marked as the place it would go */
@@ -60,6 +60,12 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay, 
           top += W[w].height;
         }
         return null;
+      },
+      // at the month's left or right edge (or past it): the month before or after
+      side: (x, y) => {
+        const r = rect.current, h = W.reduce((n, w) => n + w.height, 0);
+        if (!r.w || y < r.y || y > r.y + h) return 0;
+        return x < r.x + 26 ? -1 : x > r.x + r.w - 26 ? 1 : 0;
       },
     };
 
