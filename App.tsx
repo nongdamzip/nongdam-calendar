@@ -120,7 +120,9 @@ function Home() {
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
   const [dayOpen, setDayOpen] = useState(false);
-  const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
+  const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null; undated?: boolean }>({ open: false, entry: null });
+  // the to-do page, in place of the month
+  const [todos, setTodos] = useState(false);
   const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
   const [page, setPage] = useState<{ busy: boolean; msg: string; arm: boolean }>({ busy: false, msg: "", arm: false });
   const turn = useRef(0);
@@ -487,10 +489,18 @@ function Home() {
           </View>
         ) : (
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
-          <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
-          <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
-          <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          {todos ? (
+            <Btn label="‹ 달력" onPress={() => setTodos(false)} textStyle={{ fontSize: 16 }} />
+          ) : (<>
+            <Btn label="‹" onPress={() => slide(-1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+            <Btn label="오늘" onPress={() => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); }} />
+            <Btn label="›" onPress={() => slide(1)} textStyle={{ fontSize: 26, fontFamily: FONT.thin }} />
+          </>)}
           <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setTodos(!todos)} accessibilityRole="button" accessibilityState={{ selected: todos }} accessibilityLabel="할일 모아 보기"
+            style={{ height: 44, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" }}>
+            <T style={{ fontSize: 15, fontFamily: todos ? FONT.bold : FONT.reg, borderBottomWidth: todos ? 2 : 0, borderColor: t.ink }}>{undated.filter((e) => !e.done).length ? `할일 ${undated.filter((e) => !e.done).length}` : "할일"}</T>
+          </Pressable>
           <Pressable onPress={() => setSearching(true)} accessibilityRole="button" accessibilityLabel="검색" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Mag color={t.ink} />
           </Pressable>
@@ -516,6 +526,14 @@ function Home() {
                 <EntryRow e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} />
               </View>
             ))}
+          </View>
+        ) : todos ? (
+          <View style={{ paddingHorizontal: 12, paddingTop: 12, minHeight: 500 }}>
+            <T style={{ fontSize: 24, letterSpacing: -1, marginBottom: 4 }}>날짜 없는 할일</T>
+            {tag && <T style={{ fontSize: 13, color: t.sub, marginBottom: 4 }}>{`${tag} 태그만 보는 중`}</T>}
+            {undated.map((e) => <EntryRow key={e.id} e={e} onOpen={() => setEdit({ open: true, entry: e })} onTick={() => tick(e)} onHold={() => setHold({ e })} />)}
+            {!undated.length && <T style={{ color: t.sub, paddingVertical: 12, fontSize: 15 }}>날짜 없는 할일이 없어요.</T>}
+            <T style={{ fontSize: 13, color: t.sub, lineHeight: 19, marginTop: 16 }}>할일을 꾹 눌러 잘라낸 뒤 달력의 날짜를 누르면 그날로 옮겨져요.</T>
           </View>
         ) : (<>
         {tagList.length > 0 && (
@@ -574,15 +592,15 @@ function Home() {
           </Pressable>
         </View>
 
-        {undated.length > 0 && (
-          <View style={{ paddingHorizontal: 12, paddingTop: 24 }}>
-            <T style={{ fontSize: 24, letterSpacing: -1 }}>날짜 없는 할일</T>
-            {undated.map(rowOf)}
-          </View>
+        {undated.some((e) => !e.done) && (
+          <Pressable onPress={() => setTodos(true)} accessibilityRole="button" style={{ marginHorizontal: 12, marginTop: 8, paddingVertical: 14, borderTopWidth: 1, borderColor: t.hair, flexDirection: "row", alignItems: "center" }}>
+            <T style={{ flex: 1, fontSize: 16 }}>{`날짜 없는 할일 ${undated.filter((e) => !e.done).length}개`}</T>
+            <T style={{ fontSize: 18, color: t.sub }}>›</T>
+          </Pressable>
         )}
         </>)}
       </ScrollView>
-      <Fab label="선택한 날짜에 추가" bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null })} />
+      <Fab label={todos ? "날짜 없는 할일 추가" : "선택한 날짜에 추가"} bottom={16 + ins.bottom} onPress={() => setEdit({ open: true, entry: null, undated: todos })} />
       {/* the menu: which calendars are shown */}
       <Pressable accessibilityRole="button" accessibilityLabel="보이는 캘린더 고르기" onPress={() => setMenu(true)}
         style={{ position: "absolute", left: 16, bottom: 16 + ins.bottom, width: 60, height: 60, borderRadius: 30, backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, alignItems: "center", justifyContent: "center", gap: 5 }}>
@@ -999,8 +1017,8 @@ function Home() {
             <T numberOfLines={2} style={{ fontSize: 18, letterSpacing: -0.6, marginBottom: 6 }}>{hold?.e ? hold.e.name : hold?.day ? longDay(hold.day) : ""}</T>
             {hold?.e ? (
               <>
-                <Btn kind="line" label="복사" onPress={() => { setClip({ e: hold.e!, cut: false }); setHold(null); }} />
-                {movable(hold.e) && <Btn kind="line" label="잘라내기" onPress={() => { setClip({ e: hold.e!, cut: true }); setHold(null); }} />}
+                <Btn kind="line" label="복사" onPress={() => { setClip({ e: hold.e!, cut: false }); setHold(null); setTodos(false); }} />
+                {movable(hold.e) && <Btn kind="line" label="잘라내기" onPress={() => { setClip({ e: hold.e!, cut: true }); setHold(null); setTodos(false); }} />}
                 {clip && !!hold.e.s && <Btn kind="line" label="이 날짜에 붙여넣기" onPress={() => paste(hold.e!.s)} />}
               </>
             ) : clip && hold?.day ? (
@@ -1045,7 +1063,7 @@ function Home() {
         </View>
         <EditSheet open={edit.open && dayOpen} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
       </Modal>
-      <EditSheet open={edit.open && !dayOpen} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
+      <EditSheet open={edit.open && !dayOpen} undated={edit.undated} entry={edit.entry} sel={sel} tag={tag} cals={cals} onClose={() => setEdit({ open: false, entry: null })} onSaved={(k, src) => after(k, src)} />
 
       {/* sharing one project */}
       <Modal visible={share.open} transparent animationType="fade" onRequestClose={() => setShare({ ...share, open: false })}>

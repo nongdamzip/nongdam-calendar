@@ -16,7 +16,7 @@ import { Bar, Btn, Field, Label, Seg, T, When } from "./ui";
 const HINT: Record<Kind, string> = { ann: "기념일 이름", range: "기간 일정 이름", todo: "할일 이름", event: "일정 이름" };
 type Ask = { title: string; opts: Partial<Record<Scope, string>>; run: (w: Scope) => Promise<void> } | null;
 
-export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { open: boolean; entry: Entry | null; sel: string; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {
+export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undated }: { open: boolean; entry: Entry | null; sel: string; undated?: boolean; tag: string | null; cals: Cal[]; onClose: () => void; onSaved: (k: string, src: string) => void }) {
   const t = useTheme();
   const ins = useSafeAreaInsets();
   const back = useBack();
@@ -65,6 +65,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved }: { o
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
+    // from the to-do page: a to-do with no day
+    if (!e && undated) { setKind("todo"); setS(""); setAll(true); setPriv(true); }
     const r = e?.rec ? newR() : parseR(e?.recur, e?.s || sel);
     setR(r); setR0(e && !e.rec && e.s ? buildR(e.s, e.all, r) : "");
     if (e?.rec && !((e.hol && !e.ann) || e.locked))
