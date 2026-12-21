@@ -181,7 +181,7 @@ struct MonthView: View {
   func month(_ size: CGSize) -> some View {
     let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
     let mc = cal.dateComponents([.year, .month], from: shown), weeks = monthOf(shown), today = key(e.date), slots = e.feed?.slots ?? [:]
-    let headH: CGFloat = 32, W = size.width, H = size.height - headH
+    let headH: CGFloat = 40, W = size.width, H = size.height - headH
     let w0 = floor(W / K), h0 = floor(H / K), cw = floor(w0 / 7)
     let wh = floor((h0 - wdH - 2 - CGFloat(weeks.count) * 0.5) / CGFloat(weeks.count))
     let all = (e.feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty }.sorted(by: order)
@@ -189,10 +189,10 @@ struct MonthView: View {
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Button(intent: MonthStep(by: 0)) {
-          Text(MON[mc.month! - 1]).font(.system(size: 20)).foregroundColor(INK).frame(width: 56, height: 32, alignment: .leading)
+          Text(MON[mc.month! - 1]).font(.system(size: 28)).foregroundColor(INK).fixedSize().frame(height: 40, alignment: .leading)
         }.buttonStyle(.plain)
         Rectangle().fill(INK).frame(height: 1.5)
-        Text("’" + String(String(mc.year!).suffix(2))).font(.system(size: 20)).foregroundColor(INK).fixedSize()
+        Text("’" + String(String(mc.year!).suffix(2))).font(.system(size: 28)).foregroundColor(INK).fixedSize()
         HStack(spacing: 0) {
           round("chevron.left", MonthStep(by: -1), hidden: view <= -1)
           round("chevron.right", MonthStep(by: 1), hidden: view >= 2)
