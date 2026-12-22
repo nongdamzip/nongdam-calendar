@@ -1,0 +1,56 @@
+# Builds the iPhone app on a GitHub Mac (free for a public repository) instead of Expo's servers,
+# for when the EAS plan's builds for the month are used up, and sends it to TestFlight with Apple's own tool.
+# The signing certificate and profiles still come from EAS (made by the EAS workflow), so EXPO_TOKEN is needed.
+# Secrets: EXPO_TOKEN, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 file's text), APPLE_TEAM_ID.
+name: iPhone app (GitHub Mac)
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: "Send the build to TestFlight"
+        type: boolean
+        default: true
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_ASC_API_KEY_PATH: ${{ github.workspace }}/asc.p8
+      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The newest Xcode on this Mac
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+          pod --version || sudo gem install cocoapods
+          fastlane --version | tail -1 || brew install fastlane
+      - run: npm ci
+      - name: The App Store Connect key, as a file for this run only
+        run: printf '%s' "$P8" > asc.p8
+        env:
+          P8: ${{ secrets.ASC_KEY_P8 }}
+      - name: The Team ID, into app.json for this run only
+        run: |
+          node -e 'const fs=require("fs"),a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.ios.appleTeamId=process.env.EXPO_APPLE_TEAM_ID;fs.writeFileSync("app.json",JSON.stringify(a,null,2))'
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "team id (not pushed)"
+      - name: Build (here, not on Expo's servers)
+        run: npx eas-cli@latest build --platform ios --profile production --local --non-interactive --output "$PWD/app.ipa"
+      - name: Send to TestFlight
+        if: inputs.submit
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp asc.p8 ~/.appstoreconnect/private_keys/AuthKey_${EXPO_ASC_KEY_ID}.p8
+          xcrun altool --upload-app --type ios --file app.ipa --apiKey "$EXPO_ASC_KEY_ID" --apiIssuer "$EXPO_ASC_ISSUER_ID"
+      - if: always()
+        run: rm -f asc.p8 ~/.appstoreconnect/private_keys/AuthKey_*.p8
