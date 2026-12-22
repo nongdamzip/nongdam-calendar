@@ -90,6 +90,10 @@ let BAND = [dyn("#B9B1E4", "#4C4585"), dyn("#F59A87", "#8C3D2C"), dyn("#CAD573",
 let ROSE = PAL[3]
 let E: CGFloat = 11 // every item's text
 
+/// the project name in bold, then the title, as one line of text
+func named(_ x: Item, _ mark: String = "") -> Text {
+  (x.tag.isEmpty ? Text(mark) : Text(mark) + Text(x.tag + " ").fontWeight(.bold)) + Text(x.name)
+}
 func slot(_ tag: String, _ slots: [String: Int]) -> Int { (slots[tag] ?? tag.unicodeScalars.reduce(0) { $0 + Int($1.value) }) % 6 }
 
 /// the app's colours: an own colour (from Google) first, then the project's, then the plain band
@@ -248,7 +252,7 @@ struct MonthView: View {
         let (x, gap, from, to) = p, span = CGFloat(to - from + 1), c = lineInk(x, slots), pad = CGFloat(gap) * cw
         HStack(spacing: 3) {
           if x.start >= a {
-            Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1).layoutPriority(1)
+            named(x).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1).layoutPriority(1)
           }
           if x.end <= z {
             ZStack(alignment: .trailing) {
@@ -294,7 +298,7 @@ struct MonthView: View {
   /// as in the app, the name runs on to the cell's edge: as many letters as the band holds, with no "…"
   func line(_ x: Item, _ slots: [String: Int], _ cw: CGFloat) -> some View {
     let o = look(x, slots), mark = x.kind == "todo" ? (ticked(x) ? "☑ " : "☐ ") : x.kind == "event" && x.timed ? "· " : ""
-    return Text(mark + (x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
+    return named(x, mark).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
       .padding(.leading, 2)
       .frame(width: cw, height: RH, alignment: .leading)
       .background(o.bg ?? Color.clear).clipped()
@@ -423,7 +427,7 @@ struct TodayView: View {
       if late && !done {
         Text(md(x.start)).font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundColor(RED).fixedSize()
       }
-      Text((x.tag.isEmpty ? "" : x.tag + " ") + x.name).font(.system(size: E, weight: .semibold))
+      named(x).font(.system(size: E, weight: .semibold))
         .foregroundColor(done ? GRAY : x.kind == "todo" || x.timed ? INK : o.fg).strikethrough(done).lineLimit(1)
         .padding(.horizontal, x.kind == "todo" || x.timed || o.bg == nil ? 0 : 4).padding(.vertical, 1)
         .background(x.kind == "todo" || x.timed ? Color.clear : (o.bg ?? Color.clear))
