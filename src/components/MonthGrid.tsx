@@ -8,6 +8,8 @@ import { FONT, useTheme } from "../lib/theme";
 import { Lock, useInk } from "./ink";
 import { T } from "./ui";
 
+// a name too long for its cell is cut at the edge, with no "…": as many letters as fit
+const CUT = { numberOfLines: 1, ellipsizeMode: "clip" as const }, CUTW: any = { textOverflow: "clip" };
 const MAX = 5, HEAD = 26, ZOOM = [0.9, 1, 1.15];
 /** the ISO week number of a day */
 export const weekNo = (k: string) => {
@@ -121,7 +123,7 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay, 
                 <View key={e.id + e.cal} pointerEvents="none" style={[box, { flexDirection: "row", alignItems: "center", height: lh, paddingLeft: from ? 0 : 3, paddingRight: to ? 0 : 4 }]}>
                   {/* the name sits on the line where it starts; the line runs on after it */}
                   {from && <View style={{ width: 6, height: 1.5, backgroundColor: c.c }} />}
-                  <T numberOfLines={1} style={{ flexShrink: 1, fontSize: fs, lineHeight: lh, letterSpacing: -0.4, color: c.c, paddingHorizontal: 3, paddingLeft: from ? 3 : 0 }}>
+                  <T {...CUT} style={{ ...CUTW, flexShrink: 1, fontSize: fs, lineHeight: lh, letterSpacing: -0.4, color: c.c, paddingHorizontal: 3, paddingLeft: from ? 3 : 0 }}>
                     {e.priv && e.tag ? <Lock color={c.c} /> : null}{lab}
                   </T>
                   <View style={{ flex: 1, minWidth: 8, height: 8, justifyContent: "center" }}>
@@ -134,12 +136,12 @@ export function MonthGrid({ start, weeks, cur, now, sel, evs, offs, tag, onDay, 
               return (
                 <View key={e.id + e.cal} pointerEvents="none" style={[box, { flexDirection: "row", alignItems: "center", height: lh, marginTop: 1 }]}>
                   <View style={{ width: 9, height: 9, borderWidth: 1.5, borderColor: c.c, backgroundColor: e.done ? c.c : "transparent", marginLeft: 2, marginRight: 2 }} />
-                  <T numberOfLines={1} style={{ flex: 1, fontSize: fs, lineHeight: lh - 1, letterSpacing: -0.6, color: e.done ? t.sub : t.ink, textDecorationLine: e.done ? "line-through" : "none" }}>{lab}</T>
+                  <T {...CUT} style={{ ...CUTW, flex: 1, fontSize: fs, lineHeight: lh - 1, letterSpacing: -0.6, color: e.done ? t.sub : t.ink, textDecorationLine: e.done ? "line-through" : "none" }}>{lab}</T>
                 </View>
               );
             return (
               <View key={e.id + e.cal} pointerEvents="none" style={box}>
-                <T numberOfLines={1} style={{ fontSize: fs, lineHeight: lh, letterSpacing: -0.6, paddingLeft: e.hol ? 0 : 2, color: e.hol ? c.c : c.tx, backgroundColor: e.hol ? "transparent" : c.b, overflow: "hidden" }}>
+                <T {...CUT} style={{ ...CUTW, fontSize: fs, lineHeight: lh, letterSpacing: -0.6, paddingLeft: e.hol ? 0 : 2, color: e.hol ? c.c : c.tx, backgroundColor: e.hol ? "transparent" : c.b, overflow: "hidden" }}>
                   {e.priv && e.tag ? <Lock color={c.tx} /> : null}{lab}
                 </T>
               </View>
