@@ -128,7 +128,9 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
+  // an event can last several days too (a holiday): an end day after the start makes it a range, kept in the calendar picked
+  const many = kind == "event" && !!s && f > s;
+  const vals = (): Vals => ({ kind: many ? "range" : kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
 
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
@@ -158,7 +160,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     const V = vals();
     if (qUse) {
       V.name = qUse.name;
-      if (qUse.s) V.s = V.f = qUse.s;
+      if (qUse.s) { V.s = V.f = qUse.s; if (kind == "event") V.kind = "event"; }
       if (kind == "event" && qUse.st) { V.all = false; V.st = qUse.st; V.et = qUse.et; V.f = qUse.et <= qUse.st ? plus(V.s, 1) : V.s; }
     }
     if (!V.name) return fail("name");
@@ -168,6 +170,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     }
     if (!s && (!isTodo || R.f)) return fail("start");
     if (!isTodo && !local(V.cal) && !write.some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어요.");
+    if (kind == "event" && f && s && f < s) return fail("end");
+    if (many && !all && +new Date(`${f}T${et}`) <= +new Date(`${s}T${st}`)) return fail("end");
     if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
     if (R.f && R.f != "KEEP") {
       if (R.e == "until" && !(R.until >= s)) return fail("until");
@@ -310,10 +314,10 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 <>
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Label>{kind == "range" ? "시작일" : "날짜"}</Label>
-                      {isTodo && !s ? <Btn label="날짜 정하기" kind="line" onPress={() => setS(sel)} /> : <When label="날짜" mode="date" value={s} bad={bad == "start"} onChange={(v) => { setS(v); setBad(""); if (kind == "range") setF(s && f > s ? plus(f, span(s, v)) : plus(v, 1)); }} />}
+                      <Label>{kind == "range" || kind == "event" ? "시작일" : "날짜"}</Label>
+                      {isTodo && !s ? <Btn label="날짜 정하기" kind="line" onPress={() => setS(sel)} /> : <When label="날짜" mode="date" value={s} bad={bad == "start"} onChange={(v) => { setS(v); setBad(""); if (kind == "range") setF(s && f > s ? plus(f, span(s, v)) : plus(v, 1)); else if (kind == "event") setF(s && f > s ? plus(f, span(s, v)) : v); }} />}
                     </View>
-                    {kind == "range" && (
+                    {(kind == "range" || kind == "event") && (
                       <View style={{ flex: 1 }}>
                         <Label>종료일</Label>
                         <When label="종료일" mode="date" value={f} bad={bad == "end"} onChange={(v) => { setF(v); setBad(""); }} />
