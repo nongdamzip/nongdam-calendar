@@ -279,13 +279,15 @@ export function norm(e: any, c: Cal): Entry | null {
     et = hm(b);
     realEnd = key(b);
   }
-  const o = split(e.summary || "");
+  // a title ending in an arrow (→ or ->), typed in Google or on the iPhone, makes a range of several days
+  const arrow = /\s*(→|->)\s*$/.test(e.summary || "") && f > s;
+  const o = split(arrow ? e.summary.replace(/\s*(→|->)\s*$/, "") : e.summary || "");
   if (f < s || o.todo) f = s;
   const orig = e.originalStartTime?.date || (e.originalStartTime?.dateTime ? key(new Date(e.originalStartTime.dateTime)) : s);
   return {
-    id: e.id, src: "google", cal: c.id, title: e.summary || "(제목 없음)", ...o,
+    id: e.id, src: "google", cal: c.id, title: (arrow ? e.summary.replace(/\s*(→|->)\s*$/, "") : e.summary) || "(제목 없음)", ...o,
     name: o.name || (o.tag ? "" : "(제목 없음)"),
-    kind: o.todo ? "todo" : f > s && e.extendedProperties?.private?.nk == "range" ? "range" : "event",
+    kind: o.todo ? "todo" : f > s && (arrow || e.extendedProperties?.private?.nk == "range") ? "range" : "event",
     priv: /^(private|confidential)$/.test(e.visibility || ""),
     all, s, f, st, et, re: realEnd || f, link: e.htmlLink,
     loc: e.location || "", note: c.hol ? "" : e.description || "",
