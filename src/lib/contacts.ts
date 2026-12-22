@@ -53,6 +53,12 @@ async function readAll(): Promise<Ann[]> {
       if (l && /chinese|korean|dangi/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "음력 생일", true, !!l.leap);
       for (const x of d.dates || []) {
         const lab = String(x.label || "");
+        // a date labelled 음력 (or lunar) is a lunar one: "음력 생일", "음력생일", "엄마 음력"...
+        if (/음력|lunar/i.test(lab)) {
+          seen.push("label:" + lab);
+          add("d" + (x.id || lab), x.date?.month, x.date?.day, 0, /생일|birth/i.test(lab) || lab.trim() == "음력" ? "음력 생일" : lab, true);
+          continue;
+        }
         if (/birthday/i.test(lab)) continue; // the birthday above
         const what = !lab || /anniversary|_\$!</i.test(lab) ? "기념일" : lab;
         add("d" + (x.id || lab), x.date?.month, x.date?.day, x.date?.year, what);

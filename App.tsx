@@ -325,7 +325,17 @@ function Home() {
   }, [cur, load]);
 
   // ---- what is shown ----
-  const sources = useMemo(() => [["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  const sources = useMemo(() => [["device", "내 캘린더"], ...cals.filter((c) => !c.hol).map((c) => [c.id, G.label(c)]), ...Object.entries(saved.shared).map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ["days", "휴일·기념일"], ["todo", "할일"]] as [string, string][], [cals, saved.shared]);
+  // a calendar or list connected later is shown, even while only some are picked in the menu
+  useEffect(() => {
+    const ids = sources.map((x) => x[0]), seen = getSaved().seenSrc || [];
+    const fresh = ids.filter((id) => !seen.includes(id));
+    if (!fresh.length) return;
+    const s = getSaved();
+    // the first time, only the to-do lists (new in this version) count as new
+    const add = seen.length ? fresh : fresh.filter((id) => G.isTaskList(id));
+    save({ seenSrc: [...seen, ...fresh], ...(s.only.length && add.length ? { only: [...s.only, ...add] } : {}) });
+  }, [sources]);
   const picked = useMemo(() => {
     const ids = sources.map((s) => s[0]), on = saved.only.filter((x) => ids.includes(x));
     return on.length ? new Set(on) : null;
@@ -1286,7 +1296,7 @@ function Home() {
               if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처 접근이 꺼져 있어요. 설정 > NongdamTime > 연락처" }));
               const n = await CT.syncContacts();
               if (n > 0) { reveal("days"); SP.syncSoon(); }
-              setImp((o) => ({ ...o, msg: n > 0 ? `연락처의 생일·기념일 ${n}개를 불러왔어요. (음력 생일 ${CT.lunarCount()}개${CT.seen.length && !CT.lunarCount() ? ` · 읽은 달력: ${[...new Set(CT.seen)].join(", ")}` : ""})` : "연락처에 생일·기념일이 없어요." }));
+              setImp((o) => ({ ...o, msg: n > 0 ? `연락처의 생일·기념일 ${n}개를 불러왔어요. (음력 생일 ${CT.lunarCount()}개${!CT.lunarCount() ? ` · 읽은 음력 정보: ${CT.seen.length ? [...new Set(CT.seen)].join(", ") : "없음"}` : ""})` : "연락처에 생일·기념일이 없어요." }));
             }} />
           )}
           {Platform.OS == "web" && (

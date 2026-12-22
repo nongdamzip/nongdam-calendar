@@ -53,9 +53,14 @@ function remToG(r: Cal.Reminder) {
 async function listReminders(cal: string, a: string, z: string) {
   const id = cal.slice(REM.length);
   // every one still to do (with or without a day), and those done in the months asked for
-  const open = await Cal.getRemindersAsync([id], Cal.ReminderStatus.INCOMPLETE, null, null);
-  const done = await Cal.getRemindersAsync([id], Cal.ReminderStatus.COMPLETED, D(a), D(z)).catch(() => []);
-  return [...open, ...done].map(remToG);
+  // asked with no status: a status needs a range of due days, which would leave out the ones with no day
+  const all = await Cal.getRemindersAsync([id], null, null, null);
+  const from = +D(a), to = +D(z) + 864e5;
+  return all.filter((r) => {
+    if (!r.completed) return true;
+    const t = r.completionDate ? +new Date(r.completionDate) : 0;
+    return t >= from && t < to;
+  }).map(remToG);
 }
 function remDetails(b: any) {
   const d: Cal.Reminder = {};
