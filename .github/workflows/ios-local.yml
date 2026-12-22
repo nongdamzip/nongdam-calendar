@@ -10,9 +10,14 @@ on:
         description: "Send the build to TestFlight"
         type: boolean
         default: true
+      runner:
+        description: "Which GitHub Mac (the Apple-chip ones are often full; the Intel one is slower but freer)"
+        type: choice
+        options: [macos-15-intel, macos-latest, macos-15, macos-26]
+        default: macos-15-intel
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 120
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
