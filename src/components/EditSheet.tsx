@@ -121,6 +121,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
   const qText = qUse ? [qUse.s && longDay(qUse.s), kind == "event" && qUse.st && `${qUse.st}–${qUse.et}`].filter(Boolean).join(" ") : "";
+  // "[엣하트] 연출미팅": what is in brackets becomes the project, the rest the title (not for anniversaries)
+  const pull = (v: string) => {
+    if (isAnn) return null;
+    const m = v.match(/\[([^\[\]]+)\]/);
+    const g = m?.[1].trim();
+    return g ? { tag: g, name: (v.slice(0, m!.index) + v.slice(m!.index! + m![0].length)).replace(/\s{2,}/g, " ").replace(/^\s+/, "") } : null;
+  };
   const fail = (id: string) => { setBad(id); setErr(""); };
   const run = async (fn: () => Promise<void>, z: string, src: string) => {
     setBusy(true); setErr("");
@@ -242,7 +249,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 <Seg items={(x?.rec ? ["event", "range", "todo"] : ["event", "range", "todo", "ann"]).map((k) => [k as Kind, KIND[k as Kind]])} on={(k) => k == kind} pick={pickKind} />
               )}
               <Label>제목</Label>
-              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setName(v); setBad(""); }} placeholder={x ? HINT[kind] : kind == "event" ? "예: 내일 오후 3시 회의" : kind == "todo" ? "예: 금요일 보고서 내기" : HINT[kind]} autoFocus={!x} returnKeyType="done" onSubmitEditing={() => qUse && submit()} />
+              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setBad(""); const g = pull(v); if (g) { setName(g.name); setTg(g.tag); setTagTyped(false); setFresh(false); } else setName(v); }} placeholder={x ? HINT[kind] : kind == "event" ? "예: 내일 오후 3시 회의" : kind == "todo" ? "예: 금요일 보고서 내기" : HINT[kind]} autoFocus={!x} returnKeyType="done" onSubmitEditing={() => qUse && submit()} />
               {!!qUse && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, backgroundColor: t.soft, paddingLeft: 10 }}>
                   <T style={{ flex: 1, fontSize: 13, color: t.ink, lineHeight: 18, paddingVertical: 8 }}>{`→ ${qText} · ${qUse.name}`}</T>
