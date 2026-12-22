@@ -26,6 +26,9 @@ jobs:
       EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+      # the Intel Mac is slow: give Xcode time to answer fastlane
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
+      FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "6"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
