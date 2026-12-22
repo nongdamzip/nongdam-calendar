@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift b/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
-index 78371a1..1fc0f93 100644
+index 78371a1..c720f17 100644
 --- a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
 +++ b/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
 @@ -61,6 +61,8 @@ extension NonGregorianBirthdayCalendar {
@@ -11,14 +11,15 @@ index 78371a1..1fc0f93 100644
      }
    }
  
-@@ -78,7 +80,9 @@ extension NonGregorianBirthdayCalendar {
+@@ -78,7 +80,10 @@ extension NonGregorianBirthdayCalendar {
      case .japanese: return .japanese
      case .persian: return .persian
      case .republicOfChina: return .republicOfChina
 -    default: return nil
 +    default:
 +      // the Korean lunar calendar (iOS 18 and later), named here as text so older SDKs still build
-+      return String(describing: nativeIdentifier) == "dangi" ? .dangi : nil
++      let name = String(describing: nativeIdentifier).lowercased()
++      return name.contains("dangi") || name.contains("korean") ? .dangi : nil
      }
    }
  }

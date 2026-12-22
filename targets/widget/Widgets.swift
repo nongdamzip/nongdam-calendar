@@ -334,7 +334,10 @@ struct ListView: View {
     let today = key(e.date), m = cal.dateComponents([.month, .day, .weekday], from: e.date), slots = e.feed?.slots ?? [:]
     let head: CGFloat = large ? 60 : 40, big: CGFloat = large ? 48 : 34
     let room = size.height - head - 8, fit = max(1, min(large ? 11 : 3, Int(room / 40))), rowH = max(36, floor(room / CGFloat(fit))) - 2
-    let all = ahead(e.feed, e.date), rows = Array(all.prefix(max(1, Int((room + 2) / (rowH + 2)))))
+    let all = ahead(e.feed, e.date)
+    // today keeps its place: when nothing of it is left, one line says so
+    let gap = e.feed != nil && all.first?.day != today
+    let rows = Array(all.prefix(max(gap ? 0 : 1, Int((room + 2) / (rowH + 2)) - (gap ? 1 : 0))))
     return VStack(alignment: .leading, spacing: 2) {
       ZStack(alignment: .topTrailing) {
         HStack(spacing: 10) {
@@ -347,14 +350,22 @@ struct ListView: View {
         }.padding(.trailing, 32).frame(height: head)
         HStack { round("arrow.clockwise", Refresh()) }.frame(height: head)
       }
-      if rows.isEmpty {
+      if gap {
+        HStack(spacing: 8) {
+          Text(large ? "오늘 " + WD[m.weekday! - 1] : "오늘").font(.system(size: E, weight: .semibold)).monospacedDigit().foregroundColor(ACC)
+            .lineLimit(1).frame(width: large ? 56 : 40, alignment: .leading)
+          Text("더 이상 일정 없음").font(.system(size: E, weight: .semibold)).foregroundColor(GRAY).lineLimit(1)
+            .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(height: rowH)
+      }
+      if all.isEmpty && !gap {
         VStack(alignment: .leading, spacing: 4) {
-          Text(e.feed == nil ? "앱을 열어 주세요" : "다가오는 일정 없음").font(.system(size: 17, weight: .semibold)).foregroundColor(INK)
-          Text(e.feed == nil ? "앱을 열면 일정이 표시됩니다" : "앱에서 일정을 추가해 보세요").font(.system(size: 13)).foregroundColor(GRAY)
+          Text("앱을 열어 주세요").font(.system(size: 17, weight: .semibold)).foregroundColor(INK)
+          Text("앱을 열면 일정이 표시됩니다").font(.system(size: 13)).foregroundColor(GRAY)
         }.padding(.top, 8)
       }
       ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
-        row(r, i == 0 || rows[i - 1].day != r.day, i == 0, today, slots, rowH)
+        row(r, i == 0 || rows[i - 1].day != r.day, i == 0 && !gap, today, slots, rowH)
       }
       Spacer(minLength: 0)
     }
