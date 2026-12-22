@@ -28,7 +28,10 @@ const ok = (m?: number, d?: number) => !!m && !!d && m >= 1 && m <= 12 && d >= 1
 // Apple writes 1604 for "year not known"
 const year = (y?: number) => (y && y >= 1900 && y <= 2100 ? y : 0);
 
+/** the calendars the contacts' non-Gregorian birthdays came in at the last sync, to say what the phone gave */
+export let seen: string[] = [];
 async function readAll(): Promise<Ann[]> {
+  seen = [];
   const { Contact, ContactField } = C();
   const fields = [ContactField.FULL_NAME, ContactField.GIVEN_NAME, ContactField.FAMILY_NAME, ContactField.BIRTHDAY, ContactField.NON_GREGORIAN_BIRTHDAY, ContactField.DATES] as const;
   const people = await Contact.getAll();
@@ -41,12 +44,13 @@ async function readAll(): Promise<Ann[]> {
       const { id, d } = one as { id: string; d: any };
       const who = (d.fullName || `${d.familyName || ""}${d.givenName || ""}`).trim();
       if (!who) continue;
-      const add = (k: string, m: number | undefined, dd: number | undefined, y: number | undefined, what: string, lunar = false) =>
-        ok(m, dd) && out.push({ id: `ct_${id}_${k}`.replace(/[^A-Za-z0-9_:-]/g, "_"), name: `${who} ${what}`, m: m!, d: dd!, y: lunar ? 0 : year(y), lunar, leap: false, color: "" });
+      const add = (k: string, m: number | undefined, dd: number | undefined, y: number | undefined, what: string, lunar = false, leap = false) =>
+        ok(m, dd) && out.push({ id: `ct_${id}_${k}`.replace(/[^A-Za-z0-9_:-]/g, "_"), name: `${who} ${what}`, m: m!, d: dd!, y: lunar ? 0 : year(y), lunar, leap, color: "" });
       const b = d.birthday;
       if (b) add("b", b.month, b.day, b.year, "생일");
       const l = d.nonGregorianBirthday;
-      if (l && /chinese|korean|dangi/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "음력 생일", true);
+      if (l) seen.push(String(l.raw || l.calendar));
+      if (l && /chinese|korean|dangi/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "음력 생일", true, !!l.leap);
       for (const x of d.dates || []) {
         const lab = String(x.label || "");
         if (/birthday/i.test(lab)) continue; // the birthday above

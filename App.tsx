@@ -1229,7 +1229,7 @@ function Home() {
               if (!(await CT.askContacts())) return setImp((o) => ({ ...o, msg: "연락처 접근이 꺼져 있어요. 설정 > NongdamTime > 연락처" }));
               const n = await CT.syncContacts();
               if (n > 0) { reveal("days"); SP.syncSoon(); }
-              setImp((o) => ({ ...o, msg: n > 0 ? `연락처의 생일·기념일 ${n}개를 불러왔어요. (음력 생일 ${CT.lunarCount()}개)` : "연락처에 생일·기념일이 없어요." }));
+              setImp((o) => ({ ...o, msg: n > 0 ? `연락처의 생일·기념일 ${n}개를 불러왔어요. (음력 생일 ${CT.lunarCount()}개${CT.seen.length && !CT.lunarCount() ? ` · 읽은 달력: ${[...new Set(CT.seen)].join(", ")}` : ""})` : "연락처에 생일·기념일이 없어요." }));
             }} />
           )}
           {Platform.OS == "web" && (
