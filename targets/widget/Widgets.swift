@@ -178,14 +178,14 @@ func monthOf(_ d: Date) -> [[Day]] {
 
 struct MonthView: View {
   let e: Entry
-  let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 16, RH: CGFloat = 19, MH: CGFloat = 13, RL: CGFloat = 19, wdH: CGFloat = 20
+  let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 15, RH: CGFloat = 15, MH: CGFloat = 12, RL: CGFloat = 16, wdH: CGFloat = 16
   var body: some View {
-    GeometryReader { g in month(g.size) }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+    GeometryReader { g in month(g.size) }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
   }
   func month(_ size: CGSize) -> some View {
     let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
     let mc = cal.dateComponents([.year, .month], from: shown), weeks = monthOf(shown), today = key(e.date), slots = e.feed?.slots ?? [:]
-    let headH: CGFloat = 40, W = size.width, H = size.height - headH
+    let headH: CGFloat = 36, W = size.width, H = size.height - headH
     let w0 = floor(W / K), h0 = floor(H / K), cw = floor(w0 / 7)
     let wh = floor((h0 - wdH - 2 - CGFloat(weeks.count) * 0.5) / CGFloat(weeks.count))
     let all = (e.feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty }.sorted(by: order)
@@ -193,7 +193,7 @@ struct MonthView: View {
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Button(intent: MonthStep(by: 0)) {
-          Text(MON[mc.month! - 1]).font(.system(size: 28)).foregroundColor(INK).fixedSize().frame(height: 40, alignment: .leading)
+          Text(MON[mc.month! - 1]).font(.system(size: 28)).foregroundColor(INK).fixedSize().frame(height: 36, alignment: .leading)
         }.buttonStyle(.plain)
         Rectangle().fill(INK).frame(height: 1.5)
         Text("’" + String(String(mc.year!).suffix(2))).font(.system(size: 28)).foregroundColor(INK).fixedSize()
@@ -267,17 +267,20 @@ struct MonthView: View {
     }.frame(width: cw * 7, height: RL, alignment: .leading)
   }
   func cell(_ day: Day, _ all: [Item], _ lanes: [[Item]], _ slots: [String: Int], _ today: String, _ cw: CGFloat, _ ch: CGFloat) -> some View {
-    let f = max(0, Int((ch - DH - 2 - MH - 1) / (RH + 1)))
+    // as many lines as fit; room for "…" only when something is left out
+    let room = ch - DH - 2
+    let fit = max(0, Int(room / (RH + 1)))
     let on = all.filter { $0.kind != "range" && $0.on(day.key) }
     let laid = Set(lanes.flatMap { $0 }.map { $0.start + $0.end + $0.name })
     let extra = all.filter { $0.kind == "range" && $0.on(day.key) && !laid.contains($0.start + $0.end + $0.name) }.count
-    let n = min(f, on.count), more = on.count > n || extra > 0
+    let more = on.count > fit || extra > 0
+    let n = min(more ? max(0, Int((room - MH) / (RH + 1))) : fit, on.count)
     let red = day.wd == 0 || on.contains { $0.h == 1 && !$0.isBday }
     let num = String(format: "%02d", day.n)
     return VStack(alignment: .leading, spacing: 1) {
       if day.key == today {
         ZStack {
-          Circle().fill(SUN).frame(width: 20, height: 20)
+          Circle().fill(SUN).frame(width: 18, height: 18)
           Text(num).font(.system(size: E, weight: .bold, design: .monospaced)).foregroundColor(Color(uiColor: ui("#1D1D1B")))
         }.frame(width: 22, height: DH)
       } else {
@@ -285,7 +288,7 @@ struct MonthView: View {
       }
       ForEach(Array(on.prefix(n).enumerated()), id: \.offset) { _, x in line(x, slots, cw) }
       Spacer(minLength: 0)
-      Text("…").font(.system(size: E)).foregroundColor(GRAY).frame(width: cw, height: MH, alignment: .trailing).opacity(more ? 1 : 0)
+      if more { Text("…").font(.system(size: E)).foregroundColor(GRAY).frame(width: cw, height: MH, alignment: .trailing) }
     }.frame(width: cw, height: ch, alignment: .topLeading)
   }
   /// as in the app, the name runs on to the cell's edge: as many letters as the band holds, with no "…"
