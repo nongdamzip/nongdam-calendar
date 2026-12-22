@@ -863,7 +863,7 @@ function Home() {
         <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setAcct({ ...acct, open: false })} accessibilityLabel="닫기" />
         <View style={{ backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
-          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "NongdamTime 계정"}</T>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "로그인"}</T>
           {acct.me ? (
             <>
               <T style={{ fontSize: 15 }}>아이디 <T style={{ fontFamily: FONT.mono }}>{acct.me}</T></T>
