@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Cal from "expo-calendar/legacy";
 import { D, key, plus } from "./date";
 import { getSaved } from "./store";
+import { join, split } from "./model";
 
 // The iPhone's own calendars (iCloud, Exchange, on the phone…), through EventKit.
 // They take the place of a Google calendar: their ids are "ios:<id>", and each call here takes and
@@ -14,6 +15,50 @@ let on = false;
 export const setOn = (v: boolean) => (on = v);
 export const isOn = () => on;
 const raw = (cal: string) => cal.slice(PREFIX.length);
+
+// The Reminders app's lists come in as calendars too ("ios:rem:<id>"), each reminder as a to-do:
+// in Google's shape, a title marked as a to-do ("☐ …"), the due day as an all-day date, none for one with no day.
+export const REM = PREFIX + "rem:";
+export const isRem = (cal: string) => cal.startsWith(REM);
+const remId = (id: string) => id.startsWith("rem|") ? id.slice(4) : "";
+/** ask for the reminders (once); false when not allowed */
+export async function connectReminders() {
+  try { return (await Cal.requestRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
+}
+async function remAllowed() {
+  try { return (await Cal.getRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
+}
+async function remLists(): Promise<ICal[]> {
+  if (!(await remAllowed())) return [];
+  const cs = await Cal.getCalendarsAsync(Cal.EntityTypes.REMINDER).catch(() => []);
+  return cs.map((c) => ({ id: REM + c.id, name: c.title, full: "미리 알림 · " + c.title, hol: false, write: !!c.allowsModifications }));
+}
+function remToG(r: Cal.Reminder) {
+  const due = r.dueDate ? key(new Date(r.dueDate)) : "";
+  return {
+    id: "rem|" + r.id,
+    summary: join({ todo: true, done: !!r.completed, tag: "", name: r.title || "" }),
+    description: r.notes || "",
+    location: r.location || "",
+    start: { date: due || "2000-01-01" },
+    end: { date: plus(due || "2000-01-01", 1) },
+    nodate: !due,
+  };
+}
+async function listReminders(cal: string, a: string, z: string) {
+  const id = cal.slice(REM.length);
+  // every one still to do (with or without a day), and those done in the months asked for
+  const open = await Cal.getRemindersAsync([id], Cal.ReminderStatus.INCOMPLETE, null, null);
+  const done = await Cal.getRemindersAsync([id], Cal.ReminderStatus.COMPLETED, D(a), D(z)).catch(() => []);
+  return [...open, ...done].map(remToG);
+}
+function remDetails(b: any) {
+  const d: Cal.Reminder = {};
+  if (b.summary != null) { const o = split(b.summary); d.title = (o.tag ? `[${o.tag}] ` : "") + o.name; d.completed = o.done; }
+  if (b.description != null) d.notes = b.description;
+  if (b.start) { const k = b.start.date || (b.start.dateTime ? key(new Date(b.start.dateTime)) : ""); (d as any).dueDate = k ? D(k) : null; }
+  return d;
+}
 const DW = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** ask for the calendars (once; afterwards the answer stays) */
@@ -31,7 +76,7 @@ export type ICal = { id: string; name: string; full: string; hol: boolean; write
 export async function listCalendars(google: string): Promise<ICal[]> {
   const cs = await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT);
   const g = google.toLowerCase();
-  return cs
+  const evs = cs
     .filter((c) => !(g && (String(c.source?.name || "").toLowerCase() == g || String(c.ownerAccount || "").toLowerCase() == g || /gmail|google/i.test(String(c.source?.name || "")))))
     .map((c) => ({
       id: PREFIX + c.id,
@@ -40,6 +85,7 @@ export async function listCalendars(google: string): Promise<ICal[]> {
       hol: c.type == "birthdays",
       write: !!c.allowsModifications && c.type != "birthdays" && c.type != "subscribed",
     }));
+  return [...evs, ...(await remLists())];
 }
 
 // ---- EventKit → Google's shape ----
@@ -85,11 +131,13 @@ function toG(e: Cal.Event, one: boolean) {
   };
 }
 
-export async function listEvents(cal: string, a: string, z: string) {
+export async function listEvents(cal: string, a: string, z: string): Promise<any[]> {
+  if (isRem(cal)) return listReminders(cal, a, z);
   const es = await Cal.getEventsAsync([raw(cal)], D(a), D(z));
   return es.filter((e) => e.status != "canceled").map((e) => toG(e, true));
 }
-export async function getEvent(id: string) {
+export async function getEvent(id: string): Promise<any> {
+  if (remId(id)) return remToG(await Cal.getReminderAsync(remId(id)));
   const [x, at] = id.split("|");
   return toG(await Cal.getEventAsync(x, at ? { instanceStartDate: at } : undefined), !!at);
 }
@@ -143,10 +191,12 @@ const which = (id: string): [string, Cal.RecurringEventOptions] => {
   return at ? [x, { instanceStartDate: at, futureEvents: false }] : [x, { futureEvents: true }];
 };
 export async function insertEvent(cal: string, body: any) {
+  if (isRem(cal)) return { id: "rem|" + (await Cal.createReminderAsync(cal.slice(REM.length), remDetails(body))) };
   const d = details(body);
   return { id: await Cal.createEventAsync(raw(cal), { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...d }) };
 }
 export async function patchEvent(id: string, body: any) {
+  if (remId(id)) { await Cal.updateReminderAsync(remId(id), remDetails(body)); return { id }; }
   const [x, o] = which(id);
   const d = details(body);
   // a range made an event again loses the mark (and only the mark: a link of the person's own stays)
@@ -158,6 +208,7 @@ export async function patchEvent(id: string, body: any) {
   return { id: x };
 }
 export async function deleteEvent(id: string) {
+  if (remId(id)) { await Cal.deleteReminderAsync(remId(id)); return null; }
   const [x, o] = which(id);
   await Cal.deleteEventAsync(x, o);
   return null;

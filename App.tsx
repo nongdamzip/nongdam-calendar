@@ -154,6 +154,8 @@ function Home() {
   const googleOff = async () => { await G.signOut(); setGoogle(""); setSigned(false); dropCals((c) => IOS.isIos(c.id)); };
   const appleOn = async () => {
     if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
+    // the Reminders too, as to-dos (a no here leaves only the calendars)
+    await IOS.connectReminders();
     IOS.setOn(true); save({ ios: true }); setExt({ open: false, msg: "" });
     bootRef.current();
   };
@@ -1090,11 +1092,12 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => { setSetRow(""); setWid({ ...wid, open: false }); }} accessibilityLabel="닫기" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "92%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
           {(() => {
-            const calOpts: [string, string][] = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name] as [string, string])];
+            const calOpts: [string, string][] = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => !c.hol && c.write && !G.isTaskList(c.id)).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name] as [string, string])];
             const calCur = calOpts.some(([id]) => id == saved.defCal?.id) ? saved.defCal.id : "device";
             type Pick = { label: string; opts: [any, string][]; cur: any; pick: (v: any) => void; note?: string };
             const picks: Record<string, Pick> = {
               cal: { label: "기본 캘린더", opts: calOpts, cur: calCur, pick: (v) => save({ defCal: { id: v, t: Date.now() } }), note: "새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일과 기념일은 앱에 저장됩니다." + (!signed && !saved.ios ? " 외부 캘린더를 연결하면 그 캘린더도 고를 수 있어요." : "") },
+              todo: { label: "기본 할일 목록", opts: [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => c.write && G.isTaskList(c.id)).map((c) => [c.id, c.full] as [string, string])], cur: pf.todoCal, pick: (v) => setPref({ todoCal: v }), note: "새 할일이 먼저 들어가는 곳이에요. 구글 할일이나 아이폰 미리 알림을 고르면 그 앱에도 바로 저장돼요." + (G.tasksWhy ? " " + G.tasksWhy : "") },
               week: { label: "주 시작 요일", opts: [[0, "일요일"], [1, "월요일"]], cur: saved.weekMon ? 1 : 0, pick: (v) => save({ weekMon: !!v }) },
               start: { label: "시작 화면", opts: [["month", "달력"], ["todo", "할일"]], cur: pf.start, pick: (v) => setPref({ start: v }) },
               theme: { label: "테마", opts: [["auto", "시스템 설정"], ["light", "밝게"], ["dark", "어둡게"]], cur: pf.theme, pick: (v) => setPref({ theme: v }) },
@@ -1158,6 +1161,7 @@ function Home() {
                 <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
                   {sec("달력")}
                   {choice("cal")}
+                  {choice("todo")}
                   {choice("week")}
                   {choice("start")}
                   {sec("화면")}

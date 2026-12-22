@@ -69,6 +69,8 @@ const exLines = (m: Entry) => m.recur.filter((l) => !/^RRULE:/.test(l));
 
 /** kept in the app (the person's own or a shared calendar's "sc:<id>"), not in Google */
 export const isLocal = (cal: string) => cal == "device" || cal.startsWith("sc:");
+// a to-do is kept in the app, unless it goes to a list of Google Tasks or the iPhone's Reminders
+const inApp = (V: Vals) => (V.kind == "todo" && !G.isTaskList(V.cal)) || isLocal(V.cal);
 
 function newItem(V: Vals, s = V.s, f = V.f, rep = ""): Item {
   return {
@@ -109,7 +111,7 @@ async function create(V: Vals, R: Rule = V.R, keepLines: string[] = []) {
     s = plus(s, by);
     f = plus(f, by);
   }
-  if (V.kind == "todo" || isLocal(V.cal)) {
+  if (inApp(V)) {
     upsertItem(newItem(V, s, f, rule == "KEEP" ? "" : rule));
     return;
   }
@@ -154,7 +156,7 @@ export async function toggle(x: Entry) {
 export async function saveEntry(x: Entry | null, V: Vals, w: Scope = "one", R0 = "") {
   if (!x) return create(V);
   if (x.locked) throw new Error("보기 전용 공유 캘린더예요.");
-  const target = V.kind == "ann" ? "ann" : V.kind == "todo" || isLocal(V.cal) ? "device" : "google";
+  const target = V.kind == "ann" ? "ann" : inApp(V) ? "device" : "google";
   // into another calendar (Google's, the person's own or a shared one): made anew there
   const moved = target != x.src || (target != "ann" && V.cal != (x.cal || "device"));
 

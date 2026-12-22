@@ -57,7 +57,7 @@
         "expo-calendar",
         {
           "calendarPermission": "아이폰 캘린더의 일정을 NongdamTime 달력과 위젯에 함께 보여주고, 새 일정을 추가하는 데 사용합니다.",
-          "remindersPermission": false
+          "remindersPermission": "미리 알림 앱의 할일을 NongdamTime 할일 목록에 보여주고, 체크하거나 추가하는 데 사용합니다."
         }
       ],
       [

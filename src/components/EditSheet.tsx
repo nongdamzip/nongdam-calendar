@@ -5,7 +5,7 @@ import { Scope, Vals, own, remove, saveEntry, seriesOf, alarmOf } from "../lib/a
 import { ALL_DAY, TIMED, alarmText, askAlarms } from "../lib/notify";
 import { DAY, dow, key, longDay, plus, span, today } from "../lib/date";
 import { quick } from "../lib/quick";
-import { Cal, label, why } from "../lib/google";
+import { Cal, isTaskList, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
 import { getSaved, newRun, nextSlot, save, useSaved } from "../lib/store";
@@ -21,7 +21,12 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const ins = useSafeAreaInsets();
   const back = useBack();
   const { tags, shared, defCal, tagUse } = useSaved();
-  const write = cals.filter((c) => !c.hol && c.write);
+  // events go to calendars, to-dos also to the Reminders' lists
+  const write = cals.filter((c) => !c.hol && c.write && !isTaskList(c.id));
+  const remW = cals.filter((c) => c.write && isTaskList(c.id));
+  // where a new one goes: events to the default calendar, to-dos to the default to-do list (each if still there)
+  const evDef = () => (defCal && (local(defCal.id) || write.some((c) => c.id == defCal.id)) ? defCal.id : "device");
+  const todoDef = () => { const id = getSaved().prefs.todoCal; return local(id) || remW.some((c) => c.id == id) ? id : "device"; };
   // the app's own places: the person's calendar and the shared ones they may change
   const mine = [["device", "내 캘린더"], ...Object.entries(shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name])];
   const local = (c: string) => mine.some(([id]) => id == c);
@@ -95,7 +100,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
     // from the to-do page: a to-do with no day
-    if (!e && undated) { setKind("todo"); setS(""); setAll(true); setPriv(true); }
+    if (!e && undated) { setKind("todo"); setS(""); setAll(true); setPriv(true); setCal(todoDef()); }
     const r = e?.rec ? newR() : parseR(e?.recur, e?.s || sel);
     const m: string[] = [];
     if (e ? e.tag : tag) m.push("tag");
@@ -126,7 +131,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   };
   const pickKind = (k: Kind) => {
     setKind(k);
-    if (!x) { setAll(true); setPriv(k == "todo"); }
+    if (!x) { setAll(true); setPriv(k == "todo"); setCal(k == "todo" ? todoDef() : evDef()); }
     if (k == "range" && !(f > s) && s) setF(plus(s, 1));
     if (k != "todo" && !s) setS(sel);
   };
@@ -139,7 +144,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   }, [open, all, kind]);
   // an event can last several days too (a holiday): an end day after the start makes it a range, kept in the calendar picked
   const many = kind == "event" && !!s && f > s;
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) || isTaskList(cal) ? cal : "device") : isTaskList(cal) ? "device" : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
 
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
@@ -178,7 +183,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
       return run(() => saveEntry(x, V), "", "days");
     }
     if (!s && (!isTodo || R.f)) return fail("start");
-    if (!isTodo && !local(V.cal) && !write.some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어요.");
+    if (!local(V.cal) && ![...write, ...remW].some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어요.");
     if (kind == "event" && f && s && f < s) return fail("end");
     if (many && !all && +new Date(`${f}T${et}`) <= +new Date(`${s}T${st}`)) return fail("end");
     if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
@@ -248,8 +253,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const same = tagTyped && tq ? Object.keys(tags).find((g) => g.toLowerCase() == tq) : undefined;
   const newBack = t.bgs[nextSlot() % t.bgs.length];
   const tagBack = fresh ? newBack : back(tg in tags ? tg : "", tagDay);
-  const calOk = !isAnn && (!isTodo || mine.length > 1);
-  const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
+  const calOk = !isAnn && (!isTodo || mine.length > 1 || remW.length > 0);
+  const calName = [...mine, ...[...write, ...remW].map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
     ["rep", "반복", "", showRep], ["alarm", "알림", "", !isAnn], ["loc", "장소", "", !isAnn && !isTodo],
     ["note", "메모", "", !isAnn], ["priv", "비공개", "", !isAnn],
@@ -294,7 +299,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
               )}
               {pop == "cal" && calOk && (
                 <View style={{ gap: 6, marginTop: 10 }}>
-                  {[...mine, ...(isTodo ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
+                  {[...mine, ...(isTodo ? remW : write).map((c) => [c.id, label(c)])].map(([id, n]) => (
                     <Pressable key={id} onPress={() => { setCal(id); setPop(""); }} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
                       style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
                       <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>

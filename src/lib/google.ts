@@ -3,7 +3,7 @@ import * as AuthSession from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { hm, key, plus } from "./date";
-import { Entry, split } from "./model";
+import { Entry, join, split } from "./model";
 
 // Client IDs come from Google Cloud Console (see README). Without them the app runs on the phone only.
 export const CLIENT = {
@@ -17,7 +17,7 @@ export const googleReady = () => !!clientId();
 // with it the web gets a refresh token too, so it stays signed in (without, Google's web sign-in lasts an hour)
 const PROXY = process.env.EXPO_PUBLIC_GOOGLE_PROXY || "";
 const kind = () => (Platform.OS == "ios" ? "ios" : Platform.OS == "android" ? "android" : "web");
-export const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar"];
+export const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/tasks"];
 export const discovery = { tokenEndpoint: "https://oauth2.googleapis.com/token", revocationEndpoint: "https://oauth2.googleapis.com/revoke" };
 
 type Tok = { access: string; refresh: string; exp: number; email?: string; c?: string };
@@ -179,7 +179,7 @@ async function api(path: string, init: RequestInit = {}, q: Record<string, strin
   const qs = new URLSearchParams(q).toString();
   let r: Response;
   try {
-    r = await fetch(`https://www.googleapis.com/calendar/v3${path}${qs ? "?" + qs : ""}`, {
+    r = await fetch(`${path.startsWith("https://") ? "" : "https://www.googleapis.com/calendar/v3"}${path}${qs ? "?" + qs : ""}`, {
       ...init,
       headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json", ...(init.headers || {}) },
     });
@@ -211,19 +211,76 @@ export type Cal = { id: string; name: string; full: string; hol: boolean; write:
 export const isHol = (id: string) => id.includes("#holiday@");
 /** Google's calendar of birthdays from Google Contacts */
 export const isBday = (id: string) => id.includes("#contacts@");
+// ---- Google Tasks: each list is a calendar "gt:<id>", each task a to-do (in the events' shape, as the iPhone's Reminders) ----
+export const GT = "gt:";
+export const isGt = (cal: string) => cal.startsWith(GT);
+/** a list of to-dos (Google Tasks or the iPhone's Reminders) rather than a calendar */
+export const isTaskList = (cal: string) => isGt(cal) || IOS.isRem(cal);
+const TASKS = "https://tasks.googleapis.com/tasks/v1";
+// "": fine; else why Google's to-dos could not be read (a sign-in from before they were asked for)
+export let tasksWhy = "";
+async function taskLists(): Promise<Cal[]> {
+  try {
+    const r = await api(`${TASKS}/users/@me/lists`, {}, { maxResults: "100" });
+    tasksWhy = "";
+    return (r.items || []).map((l: any) => ({ id: GT + l.id, name: l.title, full: "구글 할일 · " + l.title, hol: false, write: true }));
+  } catch (e: any) {
+    tasksWhy = e instanceof GErr && e.status == 403 ? "구글 할일(Tasks)을 불러오려면 구글 연결을 끊고 다시 연결해 주세요." : "";
+    return [];
+  }
+}
+function taskToG(t: any) {
+  const due = t.due ? String(t.due).slice(0, 10) : "";
+  return {
+    id: t.id,
+    summary: join({ todo: true, done: t.status == "completed", tag: "", name: t.title || "" }),
+    description: t.notes || "",
+    start: { date: due || "2000-01-01" },
+    end: { date: plus(due || "2000-01-01", 1) },
+    nodate: !due,
+  };
+}
+function taskBody(b: any) {
+  const t: any = {};
+  if (b.summary != null) { const o = split(b.summary); t.title = (o.tag ? `[${o.tag}] ` : "") + o.name; t.status = o.done ? "completed" : "needsAction"; if (!o.done) t.completed = null; }
+  if (b.description != null) t.notes = b.description;
+  if (b.start) { const k = b.start.date || (b.start.dateTime ? key(new Date(b.start.dateTime)) : ""); t.due = k ? k + "T00:00:00.000Z" : null; }
+  return t;
+}
+async function listTasks(cal: string, a: string) {
+  const out: any[] = [];
+  let pageToken = "";
+  do {
+    const r = await api(`${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks`, {}, {
+      showCompleted: "true", showHidden: "true", completedMin: new Date(a + "T00:00:00").toISOString(), maxResults: "100", ...(pageToken ? { pageToken } : {}),
+    });
+    out.push(...(r.items || []));
+    pageToken = r.nextPageToken || "";
+  } while (pageToken);
+  return out.filter((t) => !t.deleted && t.title).map(taskToG);
+}
+const taskUrl = (cal: string, id = "") => `${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks${id ? "/" + cid(id) : ""}`;
+
 export async function listCalendars(): Promise<Cal[]> {
   const r = await api("/users/me/calendarList", {}, { maxResults: "250" });
+  const tl = await taskLists();
   return (r.items || []).map((c: any) => ({
     id: c.id,
     full: c.summaryOverride || c.summary || c.id,
     name: isHol(c.id) || isBday(c.id) ? "휴일·기념일" : (c.summaryOverride || c.summary || c.id).replace(/@.*/, ""),
     hol: isHol(c.id) || isBday(c.id),
     write: c.accessRole == "owner" || c.accessRole == "writer",
-  }));
+  })).concat(tl);
 }
 const cid = (id: string) => encodeURIComponent(id);
 export async function listEvents(cal: Cal, a: string, z: string, single = true): Promise<Entry[]> {
-  if (IOS.isIos(cal.id)) return (await IOS.listEvents(cal.id, a, z)).map((e) => norm(e, cal)).filter(Boolean) as Entry[];
+  if (IOS.isIos(cal.id) || isGt(cal.id))
+    return (await (isGt(cal.id) ? listTasks(cal.id, a) : IOS.listEvents(cal.id, a, z))).map((e) => {
+      const n = norm(e, cal);
+      // a reminder with no day: a to-do with no day
+      if (n && e.nodate) { n.s = n.f = n.re = n.orig = ""; }
+      return n;
+    }).filter(Boolean) as Entry[];
   const out: any[] = [];
   let pageToken = "";
   do {
@@ -242,19 +299,27 @@ export async function listEvents(cal: Cal, a: string, z: string, single = true):
 }
 /** a calendar's events between a and z whose title has q in it */
 export async function searchEvents(cal: Cal, q: string, a: string, z: string): Promise<Entry[]> {
-  if (IOS.isIos(cal.id)) return listEvents(cal, a, z);
+  if (IOS.isIos(cal.id) || isGt(cal.id)) return listEvents(cal, a, z);
   const r = await api(`/calendars/${cid(cal.id)}/events`, {}, {
     q, timeMin: new Date(a + "T00:00:00").toISOString(), timeMax: new Date(z + "T00:00:00").toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "2500",
   });
   return (r.items || []).filter((e: any) => e.status != "cancelled").map((e: any) => norm(e, cal)).filter(Boolean) as Entry[];
 }
 // a calendar "ios:<id>" is the iPhone's own (see ios.ts), any other Google's
-export const getEvent = async (cal: Cal, id: string) => norm(IOS.isIos(cal.id) ? await IOS.getEvent(id) : await api(`/calendars/${cid(cal.id)}/events/${cid(id)}`), cal);
-export const insertEvent = (cal: string, body: any) => (IOS.isIos(cal) ? IOS.insertEvent(cal, body) : api(`/calendars/${cid(cal)}/events`, { method: "POST", body: JSON.stringify(body) }));
-export const patchEvent = (cal: string, id: string, body: any) => (IOS.isIos(cal) ? IOS.patchEvent(id, body) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "PATCH", body: JSON.stringify(body) }));
-export const deleteEvent = (cal: string, id: string) => (IOS.isIos(cal) ? IOS.deleteEvent(id) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "DELETE" }));
+export const getEvent = async (cal: Cal, id: string) => {
+  const e = isGt(cal.id) ? taskToG(await api(taskUrl(cal.id, id))) : IOS.isIos(cal.id) ? await IOS.getEvent(id) : await api(`/calendars/${cid(cal.id)}/events/${cid(id)}`);
+  const n = norm(e, cal);
+  if (n && e.nodate) n.s = n.f = n.re = n.orig = "";
+  return n;
+};
+export const insertEvent = (cal: string, body: any) =>
+  isGt(cal) ? api(taskUrl(cal), { method: "POST", body: JSON.stringify(taskBody(body)) }) : IOS.isIos(cal) ? IOS.insertEvent(cal, body) : api(`/calendars/${cid(cal)}/events`, { method: "POST", body: JSON.stringify(body) });
+export const patchEvent = (cal: string, id: string, body: any) =>
+  isGt(cal) ? api(taskUrl(cal, id), { method: "PATCH", body: JSON.stringify(taskBody(body)) }) : IOS.isIos(cal) ? IOS.patchEvent(id, body) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+export const deleteEvent = (cal: string, id: string) =>
+  isGt(cal) ? api(taskUrl(cal, id), { method: "DELETE" }) : IOS.isIos(cal) ? IOS.deleteEvent(id) : api(`/calendars/${cid(cal)}/events/${cid(id)}`, { method: "DELETE" });
 /** "구글 · <name>" or "애플 · <name>", as the lists show a calendar */
-export const label = (c: Cal) => (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.full;
+export const label = (c: Cal) => (isTaskList(c.id) ? c.full : (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.full);
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** start and end in the shape the API wants */

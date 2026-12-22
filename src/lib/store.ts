@@ -36,10 +36,11 @@ export type Saved = {
  * theme: system / light / dark; lunar: 0 off, 1 on the 1st and 15th, 2 every day; weekNo: week numbers by the month;
  * sat: Saturday in blue; start: what the app opens on; alarm / alarmAll: a new entry's reminder (-1 none);
  * size: the month's text 0 small 1 normal 2 large; line: lines between the weeks 0 none 1 light 2 dark;
- * badge: the to-dos left today on the app's icon; lock: Face ID to open the app
+ * badge: the to-dos left today on the app's icon; lock: Face ID to open the app;
+ * todoCal: where a new to-do goes ("device" the app, a shared calendar, or a Google Tasks / Reminders list)
  */
-export type Prefs = { theme: "auto" | "light" | "dark"; lunar: 0 | 1 | 2; weekNo: boolean; sat: boolean; start: "month" | "todo"; alarm: number; alarmAll: number; size: 0 | 1 | 2; line: 0 | 1 | 2; badge: boolean; lock: boolean };
-export const PREFS: Prefs = { theme: "auto", lunar: 0, weekNo: false, sat: false, start: "month", alarm: -1, alarmAll: -1, size: 1, line: 0, badge: false, lock: false };
+export type Prefs = { theme: "auto" | "light" | "dark"; lunar: 0 | 1 | 2; weekNo: boolean; sat: boolean; start: "month" | "todo"; alarm: number; alarmAll: number; size: 0 | 1 | 2; line: 0 | 1 | 2; badge: boolean; lock: boolean; todoCal: string };
+export const PREFS: Prefs = { theme: "auto", lunar: 0, weekNo: false, sat: false, start: "month", alarm: -1, alarmAll: -1, size: 1, line: 0, badge: false, lock: false, todoCal: "device" };
 /** a shared calendar: who is in it and what each may do */
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
