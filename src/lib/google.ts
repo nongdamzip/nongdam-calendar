@@ -81,9 +81,9 @@ export async function signOut() {
 }
 export const signedIn = () => !!tok;
 /** any calendar to load: Google's, or the iPhone's */
-export const ready = () => !!tok || IOS.isOn();
+export const ready = () => !!tok || IOS.isOn() || IOS.isRemOn();
 /** the calendars that can be read now: Google's while signed in, the iPhone's while connected */
-export const usable = (cs: Cal[]) => cs.filter((c) => (IOS.isIos(c.id) ? IOS.isOn() : !!tok));
+export const usable = (cs: Cal[]) => cs.filter((c) => (IOS.isRem(c.id) ? IOS.isRemOn() : IOS.isIos(c.id) ? IOS.isOn() : !!tok));
 export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
 
 // ---- on the web (an iPhone home-screen app) sign-in goes to Google and comes back, no pop-up ----

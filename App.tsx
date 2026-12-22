@@ -154,12 +154,17 @@ function Home() {
   const googleOff = async () => { await G.signOut(); setGoogle(""); setSigned(false); dropCals((c) => IOS.isIos(c.id)); };
   const appleOn = async () => {
     if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
-    // the Reminders too, as to-dos (a no here leaves only the calendars)
-    await IOS.connectReminders();
     IOS.setOn(true); save({ ios: true }); setExt({ open: false, msg: "" });
     bootRef.current();
   };
-  const appleOff = () => { IOS.setOn(false); save({ ios: false }); dropCals((c) => !IOS.isIos(c.id)); };
+  const appleOff = () => { IOS.setOn(false); save({ ios: false }); dropCals((c) => !IOS.isIos(c.id) || IOS.isRem(c.id)); };
+  // the Reminders' lists, as places for to-dos: connected on their own
+  const remOn = async () => {
+    if (!(await IOS.connectReminders())) return setExt((o) => ({ ...o, msg: "미리 알림 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 미리 알림에서 NongdamTime을 허용해 주세요." }));
+    IOS.setRemOn(true); save({ iosRem: true }); setExt({ open: false, msg: "" });
+    bootRef.current();
+  };
+  const remOff = () => { IOS.setRemOn(false); save({ iosRem: false }); dropCals((c) => !IOS.isRem(c.id)); };
   const [lnk, setLnk] = useState({ open: false, busy: false, msg: "", text: "" });
   const scroll = useRef<any>(null);
   const [imp, setImp] = useState<{ open: boolean; text: string; msg: string }>({ open: false, text: "", msg: "" });
@@ -210,7 +215,7 @@ function Home() {
     if (G.signedIn())
       try { list = await G.listCalendars(); }
       catch (e) { bad = e; if (e instanceof G.GErr && e.code == "auth") setSigned(false); }
-    if (IOS.isOn()) list = list.concat(await IOS.listCalendars(G.signedIn() ? G.account() : "").catch(() => []));
+    if (IOS.isOn() || IOS.isRemOn()) list = list.concat(await IOS.listCalendars(G.signedIn() ? G.account() : "").catch(() => []));
     setCals(list); setActionCals(list);
     setMsg("");
     await load(cur, list);
@@ -220,8 +225,14 @@ function Home() {
   const bootRef = useRef(boot); bootRef.current = boot;
   // the iPhone's calendars, when they were connected here before
   useEffect(() => {
-    if (!getSaved().ios) return;
-    IOS.allowed().then((ok) => { IOS.setOn(ok); if (ok) bootRef.current(); else save({ ios: false }); });
+    const s = getSaved();
+    if (!s.ios && !s.iosRem) return;
+    Promise.all([s.ios ? IOS.allowed() : false, s.iosRem ? IOS.remAllowed() : false]).then(([a, r]) => {
+      IOS.setOn(a); IOS.setRemOn(r);
+      if (s.ios && !a) save({ ios: false });
+      if (s.iosRem && !r) save({ iosRem: false });
+      if (a || r) bootRef.current();
+    });
   }, []);
   // the home-screen app can keep running an old version for days: when a newer one is on the site, load it
   useEffect(() => {
@@ -1081,6 +1092,23 @@ function Home() {
                 </>
               )}
             </View>
+            {IOS.iosReady() && <>
+              <View style={{ height: 1, backgroundColor: t.line }} />
+              <View style={{ gap: 6 }}>
+                <T style={{ fontSize: 16, fontFamily: FONT.semi }}>아이폰 미리 알림</T>
+                {saved.iosRem ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <T style={{ fontSize: 14, color: t.sub }}>연결됨 · 할일로 보여요</T>
+                    <Btn kind="danger" label="연결 끊기" onPress={remOff} textStyle={{ fontSize: 14 }} />
+                  </View>
+                ) : (
+                  <>
+                    <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"미리 알림 앱의 할일을 할일 목록에서 함께 보고, 체크하거나 추가할 수 있어요. 캘린더와 따로 연결돼요."}</T>
+                    <Btn kind="solid" label="미리 알림 연결" style={{ alignSelf: "flex-start" }} onPress={remOn} />
+                  </>
+                )}
+              </View>
+            </>}
             {!!ext.msg && <T style={{ fontSize: 14, color: t.blue, lineHeight: 20 }}>{ext.msg}</T>}
             <Btn label="닫기" onPress={() => setExt({ ...ext, open: false })} style={{ alignSelf: "flex-end" }} />
           </Pressable>
@@ -1178,7 +1206,7 @@ function Home() {
                   {lockAvailable() && sec("보안")}
                   {lockAvailable() && choice("lock")}
                   {sec("연결")}
-                  {row("ext", "외부 캘린더", signed || saved.ios ? "연결됨" : "", () => { close(); setExt({ open: true, msg: "" }); })}
+                  {row("ext", "외부 캘린더", signed || saved.ios || saved.iosRem ? "연결됨" : "", () => { close(); setExt({ open: true, msg: "" }); })}
                   {row("imp", "생일·기념일 한꺼번에 넣기", "", () => { close(); setImp({ open: true, text: "", msg: "" }); })}
                   {SP.shareReady() && row("wid", "위젯 코드", saved.widget ? "만들어짐" : "", () => setWid({ ...wid, code: true, arm: false, msg: "" }))}
                   {sec("앱 정보")}

@@ -10,6 +10,7 @@ export type Saved = {
   tags: Record<string, number>; // project tag -> colour slot, in the order they were first used
   only: string[]; // the sources picked at the top
   ios: boolean; // the iPhone's own calendars are connected on this device
+  iosRem: boolean; // the iPhone's Reminders are connected on this device (apart from its calendars)
   calLast: string;
   shares: Record<string, string>; // project tag -> share page id
   shareHash: Record<string, string>; // page id -> what was last sent
@@ -45,7 +46,7 @@ export const PREFS: Prefs = { theme: "auto", lunar: 0, weekNo: false, sat: false
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false, runs: {}, prefs: PREFS };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, iosRem: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false, runs: {}, prefs: PREFS };
 let ready = false;
 const subs = new Set<() => void>();
 

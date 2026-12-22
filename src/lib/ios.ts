@@ -20,12 +20,17 @@ const raw = (cal: string) => cal.slice(PREFIX.length);
 // in Google's shape, a title marked as a to-do ("☐ …"), the due day as an all-day date, none for one with no day.
 export const REM = PREFIX + "rem:";
 export const isRem = (cal: string) => cal.startsWith(REM);
+// connected on its own: the Reminders without the calendars, or both
+let remOn = false;
+export const setRemOn = (v: boolean) => (remOn = v);
+export const isRemOn = () => remOn;
 const remId = (id: string) => id.startsWith("rem|") ? id.slice(4) : "";
 /** ask for the reminders (once); false when not allowed */
 export async function connectReminders() {
   try { return (await Cal.requestRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
 }
-async function remAllowed() {
+export async function remAllowed() {
+  if (!iosReady()) return false;
   try { return (await Cal.getRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
 }
 async function remLists(): Promise<ICal[]> {
@@ -74,7 +79,7 @@ export async function allowed() {
 export type ICal = { id: string; name: string; full: string; hol: boolean; write: boolean };
 /** the phone's calendars; the ones of the Google account the app is connected to are left out (they would show twice) */
 export async function listCalendars(google: string): Promise<ICal[]> {
-  const cs = await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT);
+  const cs = on ? await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT) : [];
   const g = google.toLowerCase();
   const evs = cs
     .filter((c) => !(g && (String(c.source?.name || "").toLowerCase() == g || String(c.ownerAccount || "").toLowerCase() == g || /gmail|google/i.test(String(c.source?.name || "")))))
@@ -85,7 +90,7 @@ export async function listCalendars(google: string): Promise<ICal[]> {
       hol: c.type == "birthdays",
       write: !!c.allowsModifications && c.type != "birthdays" && c.type != "subscribed",
     }));
-  return [...evs, ...(await remLists())];
+  return [...evs, ...(remOn ? await remLists() : [])];
 }
 
 // ---- EventKit → Google's shape ----
