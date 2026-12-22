@@ -120,6 +120,7 @@ function Home() {
   dragRef.current = drag;
   const [signed, setSigned] = useState(G.signedIn());
   const [menu, setMenu] = useState(false);
+  const [vis, setVis] = useState(false);
   // this month's projects, to pick which to see
   const [projOpen, setProjOpen] = useState(false);
   const [pull, setPull] = useState(0);
@@ -799,20 +800,12 @@ function Home() {
         <View style={{ position: "absolute", left: 16, bottom: 88 + ins.bottom, minWidth: 220, maxWidth: width - 32, maxHeight: "70%", backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink }}>
           <ScrollView>
             {SP.shareReady() && <Btn label={acct.me ? `계정 · ${acct.me}` : "로그인 / 아이디 만들기"} onPress={() => { setMenu(false); setAcct({ ...acct, open: true, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginTop: 6 }} textStyle={{ fontSize: 14, fontFamily: FONT.semi }} />}
-            <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>보이는 캘린더</T>
-            {sources.map(([id, n]) => {
-              const on = !picked || picked.has(id);
-              return (
-                <Pressable key={id} accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={() => flip(id)}
-                  style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
-                  <View style={{ width: 22, height: 22, borderWidth: 1, borderColor: t.ink, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
-                    {on && <T style={{ color: t.bg, fontSize: 14, lineHeight: 18 }}>✓</T>}
-                  </View>
-                  <T style={{ fontSize: 16, color: on ? t.ink : t.sub, flexShrink: 1 }} numberOfLines={1}>{n}</T>
-                </Pressable>
-              );
-            })}
-            {picked && <Btn label="모두 보기" onPress={() => save({ only: [] })} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 13, color: t.sub }} />}
+            <Pressable accessibilityRole="button" onPress={() => { setMenu(false); setVis(true); }}
+              style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, marginTop: 6 }}>
+              <T style={{ fontSize: 16, flex: 1 }}>보이는 캘린더</T>
+              <T style={{ fontSize: 14, color: t.sub }}>{picked ? `${sources.length - picked.size}개 숨김` : "모두"}</T>
+              <T style={{ fontSize: 18, color: t.sub }}>›</T>
+            </Pressable>
             <T style={{ fontSize: 12, color: t.sub, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>공유 캘린더</T>
             {Object.entries(saved.shared).map(([id, c]) => (
               <Btn key={id} label={`${c.name} · ${ROLE[c.role]}`} onPress={() => { setMenu(false); setSc({ open: true, id, name: c.name, who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14 }} />
@@ -820,6 +813,55 @@ function Home() {
             {SP.shareReady() && <Btn label="+ 공유 캘린더 만들기 · 참여하기" onPress={() => { setMenu(false); acct.me ? setSc({ open: true, id: "", name: "", who: "", role: "edit", busy: false, msg: "", arm: false, join: "" }) : setAcct({ ...acct, open: true, msg: "공유 캘린더는 로그인 후 쓸 수 있어요." }); }} style={{ alignSelf: "flex-start", marginLeft: 4 }} textStyle={{ fontSize: 14, color: t.sub }} />}
             <View style={{ height: 1, backgroundColor: t.line, marginHorizontal: 16, marginVertical: 4 }} />
             <Btn label="설정" onPress={() => { setMenu(false); setWid({ open: true, code: false, busy: false, msg: "", arm: false }); }} style={{ alignSelf: "flex-start", marginLeft: 4, marginBottom: 6 }} textStyle={{ fontSize: 14 }} />
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* the calendars and lists shown, grouped by where they come from */}
+      <Modal visible={vis} transparent animationType="slide" onRequestClose={() => setVis(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.35)" }} onPress={() => setVis(false)} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "88%", backgroundColor: t.bg, paddingBottom: ins.bottom + 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingTop: 10 }}>
+            <Btn label="×" onPress={() => setVis(false)} textStyle={{ fontSize: 24, lineHeight: 26 }} />
+            <T style={{ flex: 1, textAlign: "center", fontSize: 17, fontFamily: FONT.semi }}>보이는 캘린더</T>
+            <Btn label="모두 보기" disabled={!picked} onPress={() => save({ only: [] })} textStyle={{ fontSize: 13, color: picked ? t.ink : t.sub }} />
+          </View>
+          <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+            {(() => {
+              const name = new Map(cals.map((c) => [c.id, c.name]));
+              const ids = (f: (c: G.Cal) => boolean) => cals.filter((c) => !c.hol && f(c)).map((c) => c.id);
+              const groups: [string, string, string[]][] = [
+                ["NongdamTime", "", ["device", "days", "todo"]],
+                ["공유 캘린더", "", Object.keys(saved.shared).map((x) => "sc:" + x)],
+                ["구글 캘린더", G.account(), ids((c) => !IOS.isIos(c.id) && !G.isGt(c.id))],
+                ["구글 할일", G.account(), ids((c) => G.isGt(c.id))],
+                ["아이폰 캘린더", "", ids((c) => IOS.isIos(c.id) && !IOS.isRem(c.id))],
+                ["아이폰 미리 알림", "", ids((c) => IOS.isRem(c.id))],
+              ];
+              const label = new Map(sources);
+              return groups.filter((g) => g[2].length).map(([h, sub, list]) => (
+                <View key={h} style={{ paddingTop: 14 }}>
+                  <View style={{ paddingBottom: 6, borderBottomWidth: 1, borderColor: t.line, marginHorizontal: 20 }}>
+                    <T style={{ fontSize: 14, color: t.sub, fontFamily: FONT.semi }}>{h}</T>
+                    {!!sub && <T style={{ fontSize: 12, color: t.sub }} numberOfLines={1}>{sub}</T>}
+                  </View>
+                  {list.map((id) => {
+                    const on = !picked || picked.has(id);
+                    const n = id == "device" ? "내 캘린더" : id == "days" ? "휴일·기념일" : id == "todo" ? "할일" : id.startsWith("sc:") ? saved.shared[id.slice(3)]?.name || "" : name.get(id) || label.get(id) || id;
+                    return (
+                      <Pressable key={id} accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={() => flip(id)}
+                        style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 28 }}>
+                        <View style={{ width: 22, height: 22, borderWidth: 1.5, borderColor: on ? t.ink : t.sub, backgroundColor: on ? t.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                          {on && <T style={{ color: t.bg, fontSize: 14, lineHeight: 18 }}>✓</T>}
+                        </View>
+                        <T style={{ fontSize: 16, color: on ? t.ink : t.sub, flexShrink: 1 }} numberOfLines={1}>{n}</T>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ));
+            })()}
+            <Btn label="+ 외부 캘린더 연결" onPress={() => { setVis(false); setExt({ open: true, msg: "" }); }} style={{ alignSelf: "flex-start", marginLeft: 12, marginTop: 10 }} textStyle={{ fontSize: 14, color: t.sub }} />
           </ScrollView>
         </View>
       </Modal>
