@@ -5,7 +5,7 @@ import * as Google from "expo-auth-session/providers/google";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, AppState, Dimensions, Easing, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, AppState, Dimensions, Easing, KeyboardAvoidingView, RefreshControl, Linking, Modal, Platform, PanResponder, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { EditSheet } from "./src/components/EditSheet";
 import { Drag, EntryRow } from "./src/components/EntryRow";
@@ -775,8 +775,9 @@ function Home() {
 
       {/* a shared calendar: make or join one, or run one (people, roles, invite links) */}
       <Modal visible={sc.open} transparent animationType="slide" onRequestClose={() => setSc({ ...sc, open: false })}>
+        <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setSc({ ...sc, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
+        <View style={{ maxHeight: "90%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
             {(() => {
               const c = sc.id ? saved.shared[sc.id] : null;
@@ -854,12 +855,14 @@ function Home() {
             <Btn label="닫기" onPress={() => setSc({ ...sc, open: false })} style={{ alignSelf: "flex-end" }} />
           </ScrollView>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* the app's own account: an id and a password; Google is only an extra */}
       <Modal visible={acct.open} transparent animationType="slide" onRequestClose={() => setAcct({ ...acct, open: false })}>
+        <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setAcct({ ...acct, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+        <View style={{ backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>{acct.me ? "내 계정" : "NongdamTime 계정"}</T>
           {acct.me ? (
             <>
@@ -964,12 +967,14 @@ function Home() {
           {!!acct.msg && <T style={{ fontSize: 14, color: t.blue }}>{acct.msg}</T>}
           <Btn label="닫기" onPress={() => setAcct({ ...acct, open: false })} style={{ alignSelf: "flex-end" }} />
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* the same calendar on a computer or another phone: the link (or code) of this one */}
       <Modal visible={lnk.open} transparent animationType="slide" onRequestClose={() => setLnk({ ...lnk, open: false })}>
+        <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setLnk({ ...lnk, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+        <View style={{ backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>다른 기기에서도 쓰기</T>
           <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"이 링크를 다른 기기에서 열면 같은 달력을 쓸 수 있어요. 다른 사람에게는 보내지 마세요."}</T>
           {SP.linkInfo.code ? (
@@ -996,6 +1001,7 @@ function Home() {
           {!!lnk.msg && <T style={{ fontSize: 14, color: t.blue }}>{lnk.msg}</T>}
           <Btn label="닫기" onPress={() => setLnk({ ...lnk, open: false })} style={{ alignSelf: "flex-end" }} />
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* other calendars to show and write to: Google's, and Apple's on an iPhone */}
@@ -1111,8 +1117,9 @@ function Home() {
 
       {/* many anniversaries at once, pasted as lines */}
       <Modal visible={imp.open} transparent animationType="slide" onRequestClose={() => setImp({ ...imp, open: false })}>
+        <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setImp({ ...imp, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
+        <View style={{ maxHeight: "90%", backgroundColor: t.bg, padding: 16, paddingBottom: 16 + ins.bottom, gap: 10 }}>
           <T style={{ fontSize: 22, letterSpacing: -0.8 }}>생일·기념일 한꺼번에 넣기</T>
           {CT.contactsAvailable() && (
             <Btn kind="line" label="폰 연락처에서 생일·기념일 불러오기" style={{ alignSelf: "flex-start" }} onPress={async () => {
@@ -1145,6 +1152,7 @@ function Home() {
             }} />
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* a held entry: copy or cut it; a day, with something copied: paste it there */}

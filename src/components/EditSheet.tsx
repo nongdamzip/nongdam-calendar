@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from "react-native";
+import { Dimensions, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Scope, Vals, own, remove, saveEntry, seriesOf, alarmOf } from "../lib/actions";
 import { ALL_DAY, TIMED, alarmText, askAlarms } from "../lib/notify";
@@ -61,6 +61,18 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [ask, setAsk] = useState<Ask>(null);
   const [series, setSeries] = useState<Awaited<ReturnType<typeof seriesOf>> | null>(null);
   const turn = useRef(0);
+  // the keyboard: on an iPhone the sheet starts below the top of the screen, so the space it leaves is measured,
+  // and a field it would cover is scrolled up into sight
+  const [sheetTop, setSheetTop] = useState(0);
+  const sv = useRef<any>(null), sy = useRef(0), footH = useRef(70);
+  const reveal = (e: any) => {
+    if (Platform.OS != "ios") return;
+    const n = e?.currentTarget || e?.target;
+    setTimeout(() => n?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
+      const k = Keyboard.metrics(), limit = (k ? k.screenY : Dimensions.get("window").height) - footH.current - 12;
+      if (y + h > limit) sv.current?.scrollTo({ y: sy.current + y + h - limit, animated: true });
+    }), 350);
+  };
   const x = entry;
   const ro = !!x && ((x.hol && !x.ann) || x.locked);
 
@@ -238,8 +250,9 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const box = { borderColor: t.red, borderWidth: 2 };
   return (
     <Modal visible={open} animationType="slide" presentationStyle={Platform.OS == "ios" ? "pageSheet" : undefined} onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: t.bg }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
+      <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} keyboardVerticalOffset={sheetTop} style={{ flex: 1, backgroundColor: t.bg }}
+        onLayout={(e) => setSheetTop(Math.max(0, Dimensions.get("screen").height - e.nativeEvent.layout.height))}>
+        <ScrollView ref={sv} onScroll={(e) => { sy.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
             <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : x!.cal.startsWith("ios:") ? "이 일정은 아이폰 캘린더 앱에서 수정해 주세요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
@@ -249,7 +262,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 <Seg items={(x?.rec ? ["event", "range", "todo"] : ["event", "range", "todo", "ann"]).map((k) => [k as Kind, KIND[k as Kind]])} on={(k) => k == kind} pick={pickKind} />
               )}
               <Label>제목</Label>
-              <Field bad={bad == "name"} value={name} onChangeText={(v) => { setBad(""); const g = pull(v); if (g) { setName(g.name); setTg(g.tag); setTagTyped(false); setFresh(false); } else setName(v); }} placeholder={x ? HINT[kind] : kind == "event" ? "예: 내일 오후 3시 회의" : kind == "todo" ? "예: 금요일 보고서 내기" : HINT[kind]} autoFocus={!x} returnKeyType="done" onSubmitEditing={() => qUse && submit()} />
+              <Field onFocus={reveal} bad={bad == "name"} value={name} onChangeText={(v) => { setBad(""); const g = pull(v); if (g) { setName(g.name); setTg(g.tag); setTagTyped(false); setFresh(false); } else setName(v); }} placeholder={x ? HINT[kind] : kind == "event" ? "예: 내일 오후 3시 회의" : kind == "todo" ? "예: 금요일 보고서 내기" : HINT[kind]} autoFocus={!x} returnKeyType="done" onSubmitEditing={() => qUse && submit()} />
               {!!qUse && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, backgroundColor: t.soft, paddingLeft: 10 }}>
                   <T style={{ flex: 1, fontSize: 13, color: t.ink, lineHeight: 18, paddingVertical: 8 }}>{`→ ${qText} · ${qUse.name}`}</T>
@@ -290,7 +303,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   </View>
                   {an.lunar && <Check label="윤달" value={an.leap} set={(v) => setAn({ ...an, leap: v })} />}
                   <Label>태어난 해, 시작한 해</Label>
-                  <Field bad={bad == "year"} keyboardType="number-pad" value={an.y ? String(an.y) : ""} onChangeText={(v) => setAn({ ...an, y: parseInt(v) || 0 })} placeholder="선택" />
+                  <Field onFocus={reveal} bad={bad == "year"} keyboardType="number-pad" value={an.y ? String(an.y) : ""} onChangeText={(v) => setAn({ ...an, y: parseInt(v) || 0 })} placeholder="선택" />
                   <T style={{ fontSize: 14, color: t.sub, marginTop: 10 }}>{annNext()}</T>
                 </>
               ) : (
@@ -316,7 +329,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     </View>
                   )}
                   <Label>프로젝트 태그</Label>
-                  <Field value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); setFresh(false); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
+                  <Field onFocus={reveal} value={tg} onChangeText={(v) => { setTg(v); setTagTyped(true); setFresh(false); }} placeholder="선택" accessibilityLabel="프로젝트 태그" autoCorrect={false} autoCapitalize="none" />
                   {fresh && !tagTyped && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>새 태그로 시작해요. 이 날짜부터 새 색으로 보이고, 예전 일정은 그대로예요.</T>}
                   {tagHits.length > 0 && (
                     <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: t.line }}>
@@ -340,13 +353,13 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     <>
                       <Label>장소</Label>
                       <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                        <Field style={{ flex: 1 }} value={loc} onChangeText={setLoc} placeholder="선택" accessibilityLabel="장소" />
+                        <Field onFocus={reveal} style={{ flex: 1 }} value={loc} onChangeText={setLoc} placeholder="선택" accessibilityLabel="장소" />
                         {!!loc.trim() && <Btn label="지도" kind="line" onPress={() => openMap(loc.trim())} style={{ minHeight: 46 }} textStyle={{ fontSize: 14 }} />}
                       </View>
                     </>
                   )}
                   {has("note") && <Label>메모</Label>}
-                  {has("note") && <Field value={note} onChangeText={setNote} placeholder="선택" multiline accessibilityLabel="메모" style={{ height: undefined, minHeight: 80, paddingTop: 12, paddingBottom: 12, textAlignVertical: "top" }} />}
+                  {has("note") && <Field onFocus={reveal} value={note} onChangeText={setNote} placeholder="선택" multiline accessibilityLabel="메모" style={{ height: undefined, minHeight: 80, paddingTop: 12, paddingBottom: 12, textAlignVertical: "top" }} />}
                   {showRep && has("rep") && (
                     <>
                       <Label>반복</Label>
@@ -355,7 +368,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       {R.f && R.f != "KEEP" ? (
                         <View style={{ gap: 8, marginTop: 8 }}>
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                            <Field bad={bad == "n"} style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.n)} onChangeText={(v) => rset({ n: Math.min(99, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 간격" />
+                            <Field onFocus={reveal} bad={bad == "n"} style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.n)} onChangeText={(v) => rset({ n: Math.min(99, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 간격" />
                             <T>{UNIT[R.f]}마다</T>
                           </View>
                           {R.f == "WEEKLY" && (
@@ -374,7 +387,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                           {R.e == "until" && <When label="반복 종료일" mode="date" value={R.until} bad={bad == "until"} onChange={(until) => rset({ until })} />}
                           {R.e == "count" && (
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                              <Field style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.count)} onChangeText={(v) => rset({ count: Math.min(500, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 횟수" />
+                              <Field onFocus={reveal} style={{ width: 74, textAlign: "center" }} keyboardType="number-pad" value={String(R.count)} onChangeText={(v) => rset({ count: Math.min(500, Math.max(1, parseInt(v) || 1)) })} accessibilityLabel="반복 횟수" />
                               <T>번</T>
                             </View>
                           )}
@@ -407,7 +420,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
           {x?.link?.startsWith("https://") && <Btn label="구글 캘린더에서 열기" onPress={() => Linking.openURL(x.link!)} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} textStyle={{ color: t.blue }} />}
           <View style={{ height: 24 }} />
         </ScrollView>
-        <View style={{ borderTopWidth: 1, borderColor: t.hair, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + ins.bottom, backgroundColor: t.bg }}>
+        <View onLayout={(e) => { footH.current = e.nativeEvent.layout.height; }} style={{ borderTopWidth: 1, borderColor: t.hair, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + ins.bottom, backgroundColor: t.bg }}>
           {!!err && <T accessibilityRole="alert" style={{ fontSize: 14, color: t.red, marginBottom: 8 }}>{err}</T>}
           <View style={{ flexDirection: "row", gap: 8 }}>
             {x && !ro && <Btn kind="danger" label={arm ? "삭제할까요?" : "삭제"} onPress={del} disabled={busy} style={{ paddingLeft: 0 }} />}
