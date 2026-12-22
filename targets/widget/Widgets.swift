@@ -300,8 +300,10 @@ struct MonthView: View {
     let o = look(x, slots), mark = x.kind == "todo" ? (ticked(x) ? "☑ " : "☐ ") : x.kind == "event" && x.timed ? "· " : ""
     return named(x, mark).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
       .padding(.leading, 2)
-      .frame(width: cw, height: RH, alignment: .leading)
+      // a hair of the widget's own background between one day and the next, so blocks side by side stay apart
+      .frame(width: cw - 1.5, height: RH, alignment: .leading)
       .background(o.bg ?? Color.clear).clipped()
+      .frame(width: cw, alignment: .leading)
   }
 }
 
