@@ -19,15 +19,15 @@ export const T = ({ style, ...p }: TextProps) => {
 };
 
 /** a row of buttons where one (or some) is picked */
-export function Seg<V extends string | number>({ items, on, pick, style }: { items: [V, string][]; on: (v: V) => boolean; pick: (v: V) => void; style?: StyleProp<ViewStyle> }) {
+export function Seg<V extends string | number>({ items, on, pick, style, wrap }: { items: [V, string][]; on: (v: V) => boolean; pick: (v: V) => void; style?: StyleProp<ViewStyle>; wrap?: boolean }) {
   const t = useTheme();
   return (
-    <View style={[{ flexDirection: "row", gap: 3, padding: 3, backgroundColor: t.soft }, style]}>
+    <View style={[{ flexDirection: "row", gap: 3, padding: 3, backgroundColor: t.soft, flexWrap: wrap ? "wrap" : "nowrap" }, style]}>
       {items.map(([v, l]) => {
         const sel = on(v);
         return (
           <Pressable key={String(v)} accessibilityRole="button" accessibilityState={{ selected: sel }} onPress={() => pick(v)}
-            style={{ flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", backgroundColor: sel ? t.ink : "transparent" }}>
+            style={{ ...(wrap ? { flexGrow: 1, flexBasis: "30%" } : { flex: 1 }), minHeight: 40, alignItems: "center", justifyContent: "center", backgroundColor: sel ? t.ink : "transparent" }}>
             <T style={{ fontSize: 14, color: sel ? t.bg : t.sub, fontFamily: sel ? FONT.semi : FONT.reg }}>{l}</T>
           </Pressable>
         );

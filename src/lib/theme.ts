@@ -1,4 +1,5 @@
 import { useColorScheme } from "react-native";
+import { usePref } from "./store";
 
 // The cream-paper palette from the web version, light and dark.
 const light = {
@@ -15,7 +16,8 @@ const dark: typeof light = {
 };
 export type Theme = typeof light & { isDark: boolean };
 export const useTheme = (): Theme => {
-  const dk = useColorScheme() == "dark";
+  const sys = useColorScheme(), pick = usePref("theme");
+  const dk = pick == "auto" ? sys == "dark" : pick == "dark";
   return { ...(dk ? dark : light), isDark: dk };
 };
 export const FONT = { thin: "InterTight_300Light", reg: "InterTight_400Regular", semi: "InterTight_600SemiBold", bold: "InterTight_700Bold", mono: "DMMono_400Regular" };

@@ -87,6 +87,8 @@ function gBody(V: Vals, s: string, f: string, rule: string, extra: string[] = []
     ...(V.loc != null ? { location: V.loc } : {}),
     ...(V.note != null ? { description: V.note } : {}),
     colorId: gid || null,
+    // other calendars show a range as a plain event of several days; this mark keeps it a range here
+    extendedProperties: { private: { nk: V.kind == "range" ? "range" : "event" } },
     ...(rule ? { recurrence: rule == "KEEP" ? extra : ["RRULE:" + rule, ...extra] } : {}),
   };
 }

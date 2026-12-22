@@ -285,7 +285,7 @@ export function norm(e: any, c: Cal): Entry | null {
   return {
     id: e.id, src: "google", cal: c.id, title: e.summary || "(제목 없음)", ...o,
     name: o.name || (o.tag ? "" : "(제목 없음)"),
-    kind: o.todo ? "todo" : f > s ? "range" : "event",
+    kind: o.todo ? "todo" : f > s && e.extendedProperties?.private?.nk == "range" ? "range" : "event",
     priv: /^(private|confidential)$/.test(e.visibility || ""),
     all, s, f, st, et, re: realEnd || f, link: e.htmlLink,
     loc: e.location || "", note: c.hol ? "" : e.description || "",

@@ -1,4 +1,4 @@
-import { plus, p2 } from "./date";
+import { plus, p2, span } from "./date";
 
 // Korean lunar calendar, 1900 to 2050: five base-36 digits a year hold the day of lunar new year,
 // the leap month and the month lengths.
@@ -22,6 +22,22 @@ export function lunarKey(y: number, m: number, d: number, leap: boolean) {
   const len = L.len(i);
   while (i--) n += L.len(i);
   return plus(y + "-01-01", n + Math.min(d, len) - 1);
+}
+/** the lunar month and day of a day (null outside 1900–2050) */
+export function lunarOf(k: string): { m: number; d: number; leap: boolean } | null {
+  const y = +k.slice(0, 4);
+  for (const yy of [y, y - 1]) {
+    const L = lunYear(yy);
+    if (!L) return null;
+    let n = span(yy + "-01-01", k) - L.off;
+    if (n < 0) continue;
+    for (let i = 0; i < 12 + (L.leap ? 1 : 0); i++) {
+      const len = L.len(i);
+      if (n < len) return { m: L.leap && i >= L.leap ? i : i + 1, d: n + 1, leap: !!L.leap && i == L.leap };
+      n -= len;
+    }
+  }
+  return null;
 }
 export const solarKey = (y: number, m: number, d: number) =>
   `${y}-${p2(m)}-${p2(Math.min(d, new Date(y, m, 0).getDate()))}`;

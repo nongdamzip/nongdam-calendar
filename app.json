@@ -65,6 +65,12 @@
         {
           "enableRemoteNotifications": false
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "앱을 열 때 Face ID로 잠금을 풀어요."
+        }
       ]
     ],
     "scheme": [

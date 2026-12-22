@@ -74,6 +74,9 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     }), 350);
   };
   const x = entry;
+  // a new entry's reminder follows the settings (종일 or not) until it is changed by hand
+  const autoAl = useRef(false);
+  const defAl = (allDay: boolean) => { const p = getSaved().prefs, v = allDay ? p.alarmAll : p.alarm; return v >= 0 ? v : null; };
   const ro = !!x && ((x.hol && !x.ann) || x.locked);
 
   useEffect(() => {
@@ -87,7 +90,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     setQOff(""); setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
     // a new one starts at the next full hour and lasts an hour
     const h = Math.min(23, new Date().getHours() + 1), hh = (n: number) => String(n % 24).padStart(2, "0") + ":00";
-    setSt(e?.st || hh(h)); setEt(e?.et || hh(h + 1)); setLoc(e?.loc || ""); setNote(e?.note || ""); setTimeFocus(false); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null);
+    setSt(e?.st || hh(h)); setEt(e?.et || hh(h + 1)); setLoc(e?.loc || ""); setNote(e?.note || ""); setTimeFocus(false); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null); autoAl.current = !e;
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
@@ -128,9 +131,15 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     if (k != "todo" && !s) setS(sel);
   };
   const isTodo = kind == "todo", isAnn = kind == "ann";
+  useEffect(() => {
+    if (!open || !autoAl.current || isAnn) return;
+    const v = defAl(isTodo || all);
+    setAlarm(v);
+    if (v != null) setMore((m) => (m.includes("alarm") ? m : [...m, "alarm"]));
+  }, [open, all, kind]);
   // an event can last several days too (a holiday): an end day after the start makes it a range, kept in the calendar picked
   const many = kind == "event" && !!s && f > s;
-  const vals = (): Vals => ({ kind: many ? "range" : kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : kind == "range" ? (x?.src == "google" && x.kind == "range" ? x.cal : local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) ? cal : "device") : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
 
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
@@ -239,7 +248,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const same = tagTyped && tq ? Object.keys(tags).find((g) => g.toLowerCase() == tq) : undefined;
   const newBack = t.bgs[nextSlot() % t.bgs.length];
   const tagBack = fresh ? newBack : back(tg in tags ? tg : "", tagDay);
-  const calOk = !isAnn && (!(isTodo || kind == "range") || mine.length > 1) && !(kind == "range" && x?.src == "google");
+  const calOk = !isAnn && (!isTodo || mine.length > 1);
   const calName = [...mine, ...write.map((c) => [c.id, label(c)])].find(([id]) => id == cal)?.[1] || "";
   const extra = ([
     ["rep", "반복", "", showRep], ["alarm", "알림", "", !isAnn], ["loc", "장소", "", !isAnn && !isTodo],
@@ -247,7 +256,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   ] as [string, string, string, boolean][]).filter(([k, , , ok]) => ok && !has(k));
   const addPart = (k: string) => {
     setMore((m) => [...m, k]); setAdding(false);
-    if (k == "alarm" && alarm == null) { setAlarm(isTodo || all ? 0 : 10); askAlarms(); }
+    if (k == "alarm" && alarm == null) { autoAl.current = false; setAlarm(defAl(isTodo || all) ?? (isTodo || all ? 0 : 10)); askAlarms(); }
     if (k == "priv") setPriv(true);
   };
 
@@ -285,7 +294,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
               )}
               {pop == "cal" && calOk && (
                 <View style={{ gap: 6, marginTop: 10 }}>
-                  {[...mine, ...(isTodo || kind == "range" ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
+                  {[...mine, ...(isTodo ? [] : write.map((c) => [c.id, label(c)]))].map(([id, n]) => (
                     <Pressable key={id} onPress={() => { setCal(id); setPop(""); }} accessibilityRole="radio" accessibilityState={{ selected: cal == id }}
                       style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cal == id ? t.ink : t.line, backgroundColor: cal == id ? t.soft : "transparent" }}>
                       <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cal == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
@@ -400,10 +409,10 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       {!!rsum() && <T style={{ fontSize: 14, color: t.sub, marginTop: 10, lineHeight: 20 }}>{rsum()}</T>}
                     </>
                   )}
-                  {has("alarm") && <Check label="알림" value={alarm != null} set={(v) => { setAlarm(v ? (isTodo || all ? 0 : 10) : null); if (v) askAlarms(); }} />}
+                  {has("alarm") && <Check label="알림" value={alarm != null} set={(v) => { autoAl.current = false; setAlarm(v ? defAl(isTodo || all) ?? (isTodo || all ? 0 : 10) : null); if (v) askAlarms(); }} />}
                   {has("alarm") && alarm != null && (
                     <>
-                      <Seg items={(isTodo || all ? ALL_DAY : TIMED) as [number, string][]} on={(v) => alarm == v} pick={setAlarm} />
+                      <Seg items={(isTodo || all ? ALL_DAY : TIMED) as [number, string][]} on={(v) => alarm == v} pick={(v) => { autoAl.current = false; setAlarm(v); }} />
                       {!(isTodo || all ? ALL_DAY : TIMED).some(([v]) => v == alarm) && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>{alarmText(alarm, isTodo || all)}</T>}
                       {Platform.OS == "web" && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>알림은 아이폰 앱에서 울려요.</T>}
                     </>

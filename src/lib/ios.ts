@@ -60,6 +60,7 @@ function rrule(r: Cal.RecurrenceRule | null, all: boolean): string[] {
   }
   return ["RRULE:" + x];
 }
+const RANGE = "nongdamtime://range";
 function toG(e: Cal.Event, one: boolean) {
   const a = new Date(e.startDate), b = new Date(e.endDate), all = !!e.allDay;
   const rec = !!e.recurrenceRule?.frequency;
@@ -78,6 +79,7 @@ function toG(e: Cal.Event, one: boolean) {
     ...(one && rec ? { recurringEventId: e.id, originalStartTime: at(o) } : {}),
     recurrence: one ? undefined : rrule(e.recurrenceRule, all),
     colorId: hue(id) || hue(e.id),
+    extendedProperties: { private: { nk: String((e as any).url || "") == RANGE ? "range" : "" } },
     // invitations from others are not changed here
     attendees: e.organizer && !e.organizer.isCurrentUser ? [{}] : undefined,
   };
@@ -130,6 +132,9 @@ function details(b: any) {
     }
   }
   if (b.recurrence) d.recurrenceRule = rule(b.recurrence);
+  // EventKit has no hidden fields: a range carries this address in its URL
+  const nk = b.extendedProperties?.private?.nk;
+  if (nk == "range") d.url = RANGE;
   return d;
 }
 /** one day of a series ("<id>|<start>"), or the whole event or series */
@@ -143,7 +148,13 @@ export async function insertEvent(cal: string, body: any) {
 }
 export async function patchEvent(id: string, body: any) {
   const [x, o] = which(id);
-  await Cal.updateEventAsync(x, details(body), o);
+  const d = details(body);
+  // a range made an event again loses the mark (and only the mark: a link of the person's own stays)
+  if (body.extendedProperties?.private?.nk == "event") {
+    const was = await Cal.getEventAsync(x).catch(() => null);
+    if (String((was as any)?.url || "") == RANGE) d.url = "";
+  }
+  await Cal.updateEventAsync(x, d, o);
   return { id: x };
 }
 export async function deleteEvent(id: string) {

@@ -20,6 +20,15 @@ if (native)
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });
 
+/** the number on the app's icon (0 clears it) */
+export async function setBadge(n: number) {
+  if (!native) return;
+  try {
+    if (n > 0 && !(await N.getPermissionsAsync()).granted) return;
+    await N.setBadgeCountAsync(n);
+  } catch {}
+}
+
 /** ask to send notifications (once; afterwards the answer stays) */
 export async function askAlarms() {
   if (!native) return false;

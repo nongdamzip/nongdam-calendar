@@ -16,10 +16,12 @@ import { copyEntry, movable, moveEntry, remove, setCals as setActionCals, toggle
 import { MON, addMonths, dd, gridRange, longDay, md, plus, today } from "./src/lib/date";
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
-import { planAlarms } from "./src/lib/notify";
+import { ALL_DAY, TIMED, askAlarms, planAlarms, setBadge } from "./src/lib/notify";
+import { canLock, lockAvailable, unlock } from "./src/lib/lock";
+import Constants from "expo-constants";
 import { find } from "./src/lib/search";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
-import { addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, useSaved } from "./src/lib/store";
+import { Prefs, addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, setPref, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
 import { readAnns, vcardLines } from "./src/lib/importAnns";
@@ -48,8 +50,42 @@ export default function App() {
   }, []);
   return (
     <SafeAreaProvider>
-      {fonts && ready ? <Home /> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator /></View>}
+      {fonts && ready ? <Gate><Home /></Gate> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator /></View>}
     </SafeAreaProvider>
+  );
+}
+
+/** with the lock on, the app stays covered until Face ID says so: at start and each time it comes back from the background */
+function Gate({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  const [locked, setLocked] = useState(() => lockAvailable() && getSaved().prefs.lock);
+  const busy = useRef(false);
+  const ask = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    if (await unlock()) setLocked(false);
+    busy.current = false;
+  };
+  useEffect(() => {
+    if (locked) ask();
+    const s = AppState.addEventListener("change", (st) => {
+      if (!lockAvailable() || !getSaved().prefs.lock) return;
+      // "inactive" comes with Face ID itself, so only leaving for the background locks
+      if (st == "background") setLocked(true);
+      if (st == "active") setLocked((l) => { if (l) ask(); return l; });
+    });
+    return () => s.remove();
+  }, []);
+  return (
+    <View style={{ flex: 1 }}>
+      {children}
+      {locked && (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, backgroundColor: t.bg, alignItems: "center", justifyContent: "center", gap: 16 }}>
+          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>NongdamTime</T>
+          <Btn kind="solid" label="잠금 해제" onPress={ask} />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -128,7 +164,7 @@ function Home() {
   const [dayOpen, setDayOpen] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; entry: Entry | null; undated?: boolean }>({ open: false, entry: null });
   // the to-do page, in place of the month
-  const [todos, setTodos] = useState(false);
+  const [todos, setTodos] = useState(() => getSaved().prefs.start == "todo");
   const [share, setShare] = useState<{ open: boolean; text: string; info: string }>({ open: false, text: "", info: "" });
   const [page, setPage] = useState<{ busy: boolean; msg: string; arm: boolean }>({ busy: false, msg: "", arm: false });
   const turn = useRef(0);
@@ -300,6 +336,10 @@ function Home() {
   }, [saved.items, saved.shared, cache, picked, tagSel, linger, now]);
   const todoList = todoAll.left, doneList = todoAll.done;
   const todoLeft = todoList.filter((e) => !e.done).length;
+  // the app's icon: the to-dos left up to today
+  const pf = saved.prefs, [lockMsg, setLockMsg] = useState("");
+  const dueNow = todoList.filter((e) => !e.done && !!e.s && e.s <= now).length;
+  useEffect(() => { setBadge(pf.badge ? dueNow : 0); }, [pf.badge, dueNow]);
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
   const tagList = useMemo(() => [...new Set([...live.filter((e) => !e.hol && e.tag).map((e) => e.tag), ...tagSel])].sort((p, q) => (saved.tags[p] ?? 0) - (saved.tags[q] ?? 0)), [live, tagSel, saved.tags]);
   useEffect(() => { ensureTags(live.map((e) => e.tag)); }, [live]);
@@ -673,7 +713,7 @@ function Home() {
           </Pressable>
         )}
 
-        <View style={{ flexDirection: "row", marginHorizontal: 12, marginBottom: 6 }}>
+        <View style={{ flexDirection: "row", marginRight: 12, marginLeft: pf.weekNo ? 24 : 12, marginBottom: 6 }}>
           {(saved.weekMon ? ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]).map((d) => (
             <View key={d} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 3 }}>
               <View style={{ flex: 1, height: 1, backgroundColor: t.ink }} />
@@ -1071,6 +1111,39 @@ function Home() {
           })()}
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 시작 요일</T>
           <Seg items={[[0, "일요일"], [1, "월요일"]]} on={(v) => !!v == !!saved.weekMon} pick={(v) => save({ weekMon: !!v })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>테마</T>
+          <Seg items={[["auto", "시스템"], ["light", "밝게"], ["dark", "어둡게"]]} on={(v) => pf.theme == v} pick={(v) => setPref({ theme: v as Prefs["theme"] })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>달력 글자 크기</T>
+          <Seg items={[[0, "작게"], [1, "보통"], [2, "크게"]]} on={(v) => pf.size == v} pick={(v) => setPref({ size: v as Prefs["size"] })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>음력 표시</T>
+          <Seg items={[[0, "끔"], [1, "1일·15일"], [2, "매일"]]} on={(v) => pf.lunar == v} pick={(v) => setPref({ lunar: v as Prefs["lunar"] })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 번호 표시</T>
+          <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.weekNo} pick={(v) => setPref({ weekNo: !!v })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>토요일 날짜 색</T>
+          <Seg items={[[0, "기본"], [1, "파란색"]]} on={(v) => !!v == pf.sat} pick={(v) => setPref({ sat: !!v })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 사이 선</T>
+          <Seg items={[[0, "없음"], [1, "연하게"], [2, "진하게"]]} on={(v) => pf.line == v} pick={(v) => setPref({ line: v as Prefs["line"] })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>시작 화면</T>
+          <Seg items={[["month", "달력"], ["todo", "할일"]]} on={(v) => pf.start == v} pick={(v) => setPref({ start: v as Prefs["start"] })} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>기본 알림 · 시간 일정</T>
+          <Seg wrap items={[[-1, "없음"], ...TIMED]} on={(v) => pf.alarm == v} pick={(v) => { setPref({ alarm: v }); if (v >= 0) askAlarms(); }} />
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>기본 알림 · 종일 일정과 할일</T>
+          <Seg items={[[-1, "없음"], ...ALL_DAY]} on={(v) => pf.alarmAll == v} pick={(v) => { setPref({ alarmAll: v }); if (v >= 0) askAlarms(); }} />
+          {Platform.OS != "web" && <>
+            <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>앱 아이콘 배지</T>
+            <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"오늘까지 남은 할일 개수를 앱 아이콘에 표시해요."}</T>
+            <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.badge} pick={async (v) => { if (v && !(await askAlarms())) return setLockMsg("알림이 꺼져 있어서 배지를 표시할 수 없어요. 설정 > NongdamTime > 알림"); setLockMsg(""); setPref({ badge: !!v }); }} />
+          </>}
+          {lockAvailable() && <>
+            <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>Face ID 잠금</T>
+            <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.lock} pick={async (v) => {
+              if (!v) { setLockMsg(""); return setPref({ lock: false }); }
+              const why = await canLock();
+              setLockMsg(why);
+              if (!why) setPref({ lock: true });
+            }} />
+          </>}
+          {!!lockMsg && <T style={{ fontSize: 14, color: t.blue }}>{lockMsg}</T>}
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>외부 캘린더</T>
           <Btn kind="line" label="외부 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setExt({ open: true, msg: "" }); }} />
           <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>생일·기념일</T>
@@ -1110,6 +1183,12 @@ function Home() {
             </Pressable>
           </Modal>
           </>}
+          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>앱 정보</T>
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <T style={{ fontSize: 15, marginRight: 6 }}>{`버전 ${Constants.expoConfig?.version || ""}`}</T>
+            <Btn kind="line" label="소개" onPress={() => Linking.openURL("https://cal.nongdam.work/about/")} />
+            <Btn kind="line" label="개인정보 처리방침" onPress={() => Linking.openURL("https://cal.nongdam.work/privacy/")} />
+          </View>
           <Btn label="닫기" onPress={() => setWid({ ...wid, open: false })} style={{ alignSelf: "flex-end" }} />
         </ScrollView>
         </View>
