@@ -337,7 +337,7 @@ function Home() {
   const todoList = todoAll.left, doneList = todoAll.done;
   const todoLeft = todoList.filter((e) => !e.done).length;
   // the app's icon: the to-dos left up to today
-  const pf = saved.prefs, [lockMsg, setLockMsg] = useState("");
+  const pf = saved.prefs, [lockMsg, setLockMsg] = useState(""), [setRow, setSetRow] = useState("");
   const dueNow = todoList.filter((e) => !e.done && !!e.s && e.s <= now).length;
   useEffect(() => { setBadge(pf.badge ? dueNow : 0); }, [pf.badge, dueNow]);
   const offs = useMemo(() => new Set((cache[cur] || []).filter((e) => e.hol && e.off).map((e) => e.s)), [cache, cur]);
@@ -1086,112 +1086,136 @@ function Home() {
       </Modal>
 
       {/* the settings: where a new event goes, and the code the widgets read this account's calendar with */}
-      <Modal visible={wid.open} transparent animationType="slide" onRequestClose={() => setWid({ ...wid, open: false })}>
-        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => setWid({ ...wid, open: false })} accessibilityLabel="닫기" />
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "90%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-          <T style={{ fontSize: 22, letterSpacing: -0.8 }}>설정</T>
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>기본 캘린더</T>
-          <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일·기간 일정·기념일은 앱에 저장됩니다."}</T>
+      <Modal visible={wid.open} transparent animationType="slide" onRequestClose={() => (setRow ? setSetRow("") : setWid({ ...wid, open: false }))}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)" }} onPress={() => { setSetRow(""); setWid({ ...wid, open: false }); }} accessibilityLabel="닫기" />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "92%", backgroundColor: t.bg, paddingBottom: ins.bottom }}>
           {(() => {
-            const opts = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name])];
-            const cur = opts.some(([id]) => id == saved.defCal?.id) ? saved.defCal.id : "device";
+            const calOpts: [string, string][] = [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => !c.hol && c.write).map((c) => [c.id, (IOS.isIos(c.id) ? "애플 · " : "구글 · ") + c.name] as [string, string])];
+            const calCur = calOpts.some(([id]) => id == saved.defCal?.id) ? saved.defCal.id : "device";
+            type Pick = { label: string; opts: [any, string][]; cur: any; pick: (v: any) => void; note?: string };
+            const picks: Record<string, Pick> = {
+              cal: { label: "기본 캘린더", opts: calOpts, cur: calCur, pick: (v) => save({ defCal: { id: v, t: Date.now() } }), note: "새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일과 기념일은 앱에 저장됩니다." + (!signed && !saved.ios ? " 외부 캘린더를 연결하면 그 캘린더도 고를 수 있어요." : "") },
+              week: { label: "주 시작 요일", opts: [[0, "일요일"], [1, "월요일"]], cur: saved.weekMon ? 1 : 0, pick: (v) => save({ weekMon: !!v }) },
+              start: { label: "시작 화면", opts: [["month", "달력"], ["todo", "할일"]], cur: pf.start, pick: (v) => setPref({ start: v }) },
+              theme: { label: "테마", opts: [["auto", "시스템 설정"], ["light", "밝게"], ["dark", "어둡게"]], cur: pf.theme, pick: (v) => setPref({ theme: v }) },
+              size: { label: "달력 글자 크기", opts: [[0, "작게"], [1, "보통"], [2, "크게"]], cur: pf.size, pick: (v) => setPref({ size: v }) },
+              lunar: { label: "음력 표시", opts: [[0, "끔"], [1, "1일·15일만"], [2, "매일"]], cur: pf.lunar, pick: (v) => setPref({ lunar: v }) },
+              weekNo: { label: "주 번호 표시", opts: [[0, "끔"], [1, "켬"]], cur: pf.weekNo ? 1 : 0, pick: (v) => setPref({ weekNo: !!v }) },
+              sat: { label: "토요일 날짜 색", opts: [[0, "기본"], [1, "파란색"]], cur: pf.sat ? 1 : 0, pick: (v) => setPref({ sat: !!v }) },
+              line: { label: "주 사이 선", opts: [[0, "없음"], [1, "연하게"], [2, "진하게"]], cur: pf.line, pick: (v) => setPref({ line: v }) },
+              alarm: { label: "기본 알림 · 시간 일정", opts: [[-1, "없음"], ...TIMED], cur: pf.alarm, pick: (v) => { setPref({ alarm: v }); if (v >= 0) askAlarms(); }, note: "새 일정을 만들 때 미리 켜지는 알림이에요." },
+              alarmAll: { label: "기본 알림 · 종일·할일", opts: [[-1, "없음"], ...ALL_DAY], cur: pf.alarmAll, pick: (v) => { setPref({ alarmAll: v }); if (v >= 0) askAlarms(); }, note: "종일 일정과 할일을 만들 때 미리 켜지는 알림이에요." },
+              badge: { label: "앱 아이콘 배지", opts: [[0, "끔"], [1, "켬"]], cur: pf.badge ? 1 : 0, note: "오늘까지 남은 할일 개수를 앱 아이콘에 표시해요.", pick: async (v) => {
+                if (v && !(await askAlarms())) return setLockMsg("알림이 꺼져 있어서 배지를 표시할 수 없어요. 설정 > NongdamTime > 알림");
+                setLockMsg(""); setPref({ badge: !!v });
+              } },
+              lock: { label: "Face ID 잠금", opts: [[0, "끔"], [1, "켬"]], cur: pf.lock ? 1 : 0, note: "앱을 열 때 Face ID로 잠금을 풀어요.", pick: async (v) => {
+                if (!v) { setLockMsg(""); return setPref({ lock: false }); }
+                const why = await canLock();
+                setLockMsg(why);
+                if (!why) setPref({ lock: true });
+              } },
+            };
+            const native = Platform.OS != "web";
+            const close = () => { setSetRow(""); setLockMsg(""); setWid({ ...wid, open: false }); };
+            const P = setRow ? picks[setRow] : null;
+            const head = (title: string, left: React.ReactNode) => (
+              <View style={{ height: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 1, borderColor: t.hair }}>
+                <View style={{ position: "absolute", left: 4, top: 0, bottom: 0, justifyContent: "center" }}>{left}</View>
+                <T style={{ fontSize: 17, fontFamily: FONT.semi }}>{title}</T>
+              </View>
+            );
+            const row = (key: string, label: string, value: string, onPress?: () => void, arrow = true) => (
+              <Pressable key={key} onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={value ? `${label}, ${value}` : label}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 20, backgroundColor: pressed ? t.soft : "transparent" })}>
+                <T style={{ fontSize: 16, flex: 1 }} numberOfLines={1}>{label}</T>
+                {!!value && <T style={{ fontSize: 15, color: t.sub, maxWidth: "55%", marginLeft: 12 }} numberOfLines={1}>{value}</T>}
+                {arrow && !!onPress && <T style={{ fontSize: 18, color: t.sub, marginLeft: 10 }}>›</T>}
+              </Pressable>
+            );
+            const sec = (title: string) => <T key={"h" + title} style={{ fontSize: 13, color: t.sub, paddingHorizontal: 20, marginTop: 26, marginBottom: 4 }}>{title}</T>;
+            const choice = (k: string) => { const q = picks[k]; return row(k, q.label, q.opts.find(([v]) => v == q.cur)?.[1] || "", () => { setLockMsg(""); setSetRow(k); }); };
+            if (P)
+              return (
+                <>
+                  {head(P.label, <Btn label="‹ 설정" onPress={() => { setSetRow(""); }} textStyle={{ fontSize: 16 }} />)}
+                  <ScrollView contentContainerStyle={{ paddingVertical: 10 }}>
+                    {P.opts.map(([v, n]) => (
+                      <Pressable key={String(v)} onPress={async () => { await P.pick(v); if (setRow != "badge" && setRow != "lock") setSetRow(""); }} accessibilityRole="radio" accessibilityState={{ selected: P.cur == v }}
+                        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 20, backgroundColor: pressed ? t.soft : "transparent" })}>
+                        <T style={{ fontSize: 16, flex: 1, fontFamily: P.cur == v ? FONT.semi : FONT.reg }} numberOfLines={1}>{n}</T>
+                        {P.cur == v && <T style={{ fontSize: 17, color: t.ink }}>✓</T>}
+                      </Pressable>
+                    ))}
+                    {!!P.note && <T style={{ fontSize: 13, color: t.sub, lineHeight: 19, paddingHorizontal: 20, marginTop: 12 }}>{P.note}</T>}
+                    {!!lockMsg && <T style={{ fontSize: 14, color: t.blue, paddingHorizontal: 20, marginTop: 10 }}>{lockMsg}</T>}
+                  </ScrollView>
+                </>
+              );
             return (
               <>
-                {opts.map(([id, n]) => (
-                  <Pressable key={id} onPress={() => save({ defCal: { id, t: Date.now() } })} accessibilityRole="radio" accessibilityState={{ selected: cur == id }}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: cur == id ? t.ink : t.line, backgroundColor: cur == id ? t.soft : "transparent" }}>
-                    <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: t.ink, alignItems: "center", justifyContent: "center" }}>{cur == id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.ink }} />}</View>
-                    <T style={{ fontSize: 15, flex: 1, fontFamily: cur == id ? FONT.semi : FONT.reg }} numberOfLines={1}>{n}</T>
-                  </Pressable>
-                ))}
-                {!signed && !saved.ios && <T style={{ fontSize: 13, color: t.sub }}>{"외부 캘린더를 연결하면 그 캘린더도 고를 수 있어요."}</T>}
+                {head("설정", <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><T style={{ fontSize: 26, lineHeight: 30 }}>×</T></Pressable>)}
+                <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
+                  {sec("달력")}
+                  {choice("cal")}
+                  {choice("week")}
+                  {choice("start")}
+                  {sec("화면")}
+                  {choice("theme")}
+                  {choice("size")}
+                  {choice("lunar")}
+                  {choice("weekNo")}
+                  {choice("sat")}
+                  {choice("line")}
+                  {sec("알림")}
+                  {choice("alarm")}
+                  {choice("alarmAll")}
+                  {native && choice("badge")}
+                  {lockAvailable() && sec("보안")}
+                  {lockAvailable() && choice("lock")}
+                  {sec("연결")}
+                  {row("ext", "외부 캘린더", signed || saved.ios ? "연결됨" : "", () => { close(); setExt({ open: true, msg: "" }); })}
+                  {row("imp", "생일·기념일 한꺼번에 넣기", "", () => { close(); setImp({ open: true, text: "", msg: "" }); })}
+                  {SP.shareReady() && row("wid", "위젯 코드", saved.widget ? "만들어짐" : "", () => setWid({ ...wid, code: true, arm: false, msg: "" }))}
+                  {sec("앱 정보")}
+                  {row("ver", "버전", Constants.expoConfig?.version || "", undefined, false)}
+                  {row("about", "소개", "", () => Linking.openURL("https://cal.nongdam.work/about/"))}
+                  {row("privacy", "개인정보 처리방침", "", () => Linking.openURL("https://cal.nongdam.work/privacy/"))}
+                </ScrollView>
               </>
             );
           })()}
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 시작 요일</T>
-          <Seg items={[[0, "일요일"], [1, "월요일"]]} on={(v) => !!v == !!saved.weekMon} pick={(v) => save({ weekMon: !!v })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>테마</T>
-          <Seg items={[["auto", "시스템"], ["light", "밝게"], ["dark", "어둡게"]]} on={(v) => pf.theme == v} pick={(v) => setPref({ theme: v as Prefs["theme"] })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>달력 글자 크기</T>
-          <Seg items={[[0, "작게"], [1, "보통"], [2, "크게"]]} on={(v) => pf.size == v} pick={(v) => setPref({ size: v as Prefs["size"] })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>음력 표시</T>
-          <Seg items={[[0, "끔"], [1, "1일·15일"], [2, "매일"]]} on={(v) => pf.lunar == v} pick={(v) => setPref({ lunar: v as Prefs["lunar"] })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 번호 표시</T>
-          <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.weekNo} pick={(v) => setPref({ weekNo: !!v })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>토요일 날짜 색</T>
-          <Seg items={[[0, "기본"], [1, "파란색"]]} on={(v) => !!v == pf.sat} pick={(v) => setPref({ sat: !!v })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>주 사이 선</T>
-          <Seg items={[[0, "없음"], [1, "연하게"], [2, "진하게"]]} on={(v) => pf.line == v} pick={(v) => setPref({ line: v as Prefs["line"] })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>시작 화면</T>
-          <Seg items={[["month", "달력"], ["todo", "할일"]]} on={(v) => pf.start == v} pick={(v) => setPref({ start: v as Prefs["start"] })} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>기본 알림 · 시간 일정</T>
-          <Seg wrap items={[[-1, "없음"], ...TIMED]} on={(v) => pf.alarm == v} pick={(v) => { setPref({ alarm: v }); if (v >= 0) askAlarms(); }} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>기본 알림 · 종일 일정과 할일</T>
-          <Seg items={[[-1, "없음"], ...ALL_DAY]} on={(v) => pf.alarmAll == v} pick={(v) => { setPref({ alarmAll: v }); if (v >= 0) askAlarms(); }} />
-          {Platform.OS != "web" && <>
-            <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>앱 아이콘 배지</T>
-            <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"오늘까지 남은 할일 개수를 앱 아이콘에 표시해요."}</T>
-            <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.badge} pick={async (v) => { if (v && !(await askAlarms())) return setLockMsg("알림이 꺼져 있어서 배지를 표시할 수 없어요. 설정 > NongdamTime > 알림"); setLockMsg(""); setPref({ badge: !!v }); }} />
-          </>}
-          {lockAvailable() && <>
-            <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>Face ID 잠금</T>
-            <Seg items={[[0, "끔"], [1, "켬"]]} on={(v) => !!v == pf.lock} pick={async (v) => {
-              if (!v) { setLockMsg(""); return setPref({ lock: false }); }
-              const why = await canLock();
-              setLockMsg(why);
-              if (!why) setPref({ lock: true });
-            }} />
-          </>}
-          {!!lockMsg && <T style={{ fontSize: 14, color: t.blue }}>{lockMsg}</T>}
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>외부 캘린더</T>
-          <Btn kind="line" label="외부 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setExt({ open: true, msg: "" }); }} />
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>생일·기념일</T>
-          <Btn kind="line" label="한꺼번에 넣기" style={{ alignSelf: "flex-start" }} onPress={() => { setWid({ ...wid, open: false }); setImp({ open: true, text: "", msg: "" }); }} />
-          {SP.shareReady() && <>
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>위젯</T>
-          <Btn kind="line" label="위젯 코드" style={{ alignSelf: "flex-start" }} onPress={() => setWid({ ...wid, code: true, arm: false, msg: "" })} />
-          {/* the code itself, only when asked for */}
-          <Modal visible={wid.code} transparent animationType="fade" onRequestClose={() => setWid({ ...wid, code: false })}>
-            <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setWid({ ...wid, code: false, arm: false })} accessibilityLabel="닫기">
-              <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 10, maxWidth: 420, width: "100%", alignSelf: "center" }}>
-                <T style={{ fontSize: 20, letterSpacing: -0.6 }}>위젯 코드</T>
-                <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯용 코드예요. 다른 사람에게는 보내지 마세요."}</T>
-                {saved.widget ? (
-                  <>
-                    <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
-                    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                      <Btn kind="solid" label="코드 복사" onPress={async () => { await Clipboard.setStringAsync(saved.widget); setWid({ ...wid, msg: "복사했어요." }); }} />
-                      <Btn kind="danger" label={wid.arm ? "끊을까요?" : "연결 끊기"} disabled={wid.busy} onPress={async () => {
-                        if (!wid.arm) return setWid({ ...wid, arm: true });
-                        setWid({ ...wid, busy: true });
-                        try { await SP.closeWidget(); setWid({ ...wid, busy: false, arm: false, msg: "위젯 연결을 끊었어요." }); }
-                        catch (e: any) { setWid({ ...wid, busy: false, arm: false, msg: e?.message || "끊지 못했어요." }); }
-                      }} />
-                    </View>
-                  </>
-                ) : (
-                  <Btn kind="solid" label={wid.busy ? "만드는 중…" : "코드 만들기"} disabled={wid.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
-                    setWid({ ...wid, busy: true });
-                    try { await SP.openWidget(cals); setWid({ ...wid, busy: false, arm: false, msg: "" }); }
-                    catch (e: any) { setWid({ ...wid, busy: false, msg: e?.message || "만들지 못했어요." }); }
-                  }} />
-                )}
-                {!!wid.msg && <T style={{ fontSize: 14, color: t.blue }}>{wid.msg}</T>}
-                <Btn label="닫기" onPress={() => setWid({ ...wid, code: false, arm: false })} style={{ alignSelf: "flex-end" }} />
-              </Pressable>
-            </Pressable>
-          </Modal>
-          </>}
-          <T style={{ fontSize: 13, color: t.sub, marginTop: 14 }}>앱 정보</T>
-          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <T style={{ fontSize: 15, marginRight: 6 }}>{`버전 ${Constants.expoConfig?.version || ""}`}</T>
-            <Btn kind="line" label="소개" onPress={() => Linking.openURL("https://cal.nongdam.work/about/")} />
-            <Btn kind="line" label="개인정보 처리방침" onPress={() => Linking.openURL("https://cal.nongdam.work/privacy/")} />
-          </View>
-          <Btn label="닫기" onPress={() => setWid({ ...wid, open: false })} style={{ alignSelf: "flex-end" }} />
-        </ScrollView>
         </View>
+        <Modal visible={wid.code} transparent animationType="fade" onRequestClose={() => setWid({ ...wid, code: false })}>
+          <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setWid({ ...wid, code: false, arm: false })} accessibilityLabel="닫기">
+            <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 10, maxWidth: 420, width: "100%", alignSelf: "center" }}>
+              <T style={{ fontSize: 20, letterSpacing: -0.6 }}>위젯 코드</T>
+              <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"홈 화면 위젯용 코드예요. 다른 사람에게는 보내지 마세요."}</T>
+              {saved.widget ? (
+                <>
+                  <T selectable style={{ fontSize: 18, fontFamily: FONT.mono, letterSpacing: 1, padding: 12, backgroundColor: t.soft }}>{saved.widget}</T>
+                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    <Btn kind="solid" label="코드 복사" onPress={async () => { await Clipboard.setStringAsync(saved.widget); setWid({ ...wid, msg: "복사했어요." }); }} />
+                    <Btn kind="danger" label={wid.arm ? "끊을까요?" : "연결 끊기"} disabled={wid.busy} onPress={async () => {
+                      if (!wid.arm) return setWid({ ...wid, arm: true });
+                      setWid({ ...wid, busy: true });
+                      try { await SP.closeWidget(); setWid({ ...wid, busy: false, arm: false, msg: "위젯 연결을 끊었어요." }); }
+                      catch (e: any) { setWid({ ...wid, busy: false, arm: false, msg: e?.message || "끊지 못했어요." }); }
+                    }} />
+                  </View>
+                </>
+              ) : (
+                <Btn kind="solid" label={wid.busy ? "만드는 중…" : "코드 만들기"} disabled={wid.busy} style={{ alignSelf: "flex-start" }} onPress={async () => {
+                  setWid({ ...wid, busy: true });
+                  try { await SP.openWidget(cals); setWid({ ...wid, busy: false, arm: false, msg: "" }); }
+                  catch (e: any) { setWid({ ...wid, busy: false, msg: e?.message || "만들지 못했어요." }); }
+                }} />
+              )}
+              {!!wid.msg && <T style={{ fontSize: 14, color: t.blue }}>{wid.msg}</T>}
+              <Btn label="닫기" onPress={() => setWid({ ...wid, code: false, arm: false })} style={{ alignSelf: "flex-end" }} />
+            </Pressable>
+          </Pressable>
+        </Modal>
       </Modal>
 
       {/* many anniversaries at once, pasted as lines */}
