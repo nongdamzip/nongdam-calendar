@@ -11,6 +11,7 @@ export type Saved = {
   only: string[]; // the sources picked at the top
   ios: boolean; // the iPhone's own calendars are connected on this device
   iosRem: boolean; // the iPhone's Reminders are connected on this device (apart from its calendars)
+  gUse: { cal: boolean; tasks: boolean }; // what of the Google account is brought in here: its calendars, its to-do lists (Tasks)
   calLast: string;
   shares: Record<string, string>; // project tag -> share page id
   shareHash: Record<string, string>; // page id -> what was last sent
@@ -46,7 +47,7 @@ export const PREFS: Prefs = { theme: "auto", lunar: 0, weekNo: false, sat: false
 export type Role = "owner" | "edit" | "view";
 export type Shared = { name: string; owner: string; role: Role; people: Record<string, { id: string; role: Role }>; links: Record<string, Role> };
 const KEY = "nongdam-calendar/v1";
-let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, iosRem: false, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false, runs: {}, prefs: PREFS };
+let state: Saved = { items: [], anns: [], hues: {}, tags: {}, only: [], ios: false, iosRem: false, gUse: { cal: true, tasks: true }, calLast: "", shares: {}, shareHash: {}, widget: "", widgetT: 0, widgetG: [], mod: {}, gone: {}, shared: {}, google: { email: "", t: 0 }, defCal: { id: "device", t: 0 }, alarms: {}, tagUse: {}, weekMon: false, runs: {}, prefs: PREFS };
 let ready = false;
 const subs = new Set<() => void>();
 
@@ -66,6 +67,8 @@ export function save(change: Partial<Saved> | ((s: Saved) => Partial<Saved>)) {
   timer = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {}), 150);
 }
 export const getSaved = () => state;
+/** write now, not in a moment (before the page leaves, for a sign-in) */
+export const flush = () => AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
 /** remember which Google account is connected, so the account's other devices can connect it too */
 export const setGoogle = (email: string, g?: { rt: string; c: string } | null) => {
   const o = state.google;

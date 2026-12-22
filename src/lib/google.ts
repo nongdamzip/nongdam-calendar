@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { hm, key, plus } from "./date";
 import { Entry, join, split } from "./model";
+import { getSaved } from "./store";
 
 // Client IDs come from Google Cloud Console (see README). Without them the app runs on the phone only.
 export const CLIENT = {
@@ -262,8 +263,10 @@ async function listTasks(cal: string, a: string) {
 const taskUrl = (cal: string, id = "") => `${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks${id ? "/" + cid(id) : ""}`;
 
 export async function listCalendars(): Promise<Cal[]> {
-  const r = await api("/users/me/calendarList", {}, { maxResults: "250" });
-  const tl = await taskLists();
+  // the calendars and the to-do lists are each brought in only when chosen (Settings > 외부 캘린더)
+  const use = getSaved().gUse || { cal: true, tasks: true };
+  const r = use.cal ? await api("/users/me/calendarList", {}, { maxResults: "250" }) : { items: [] };
+  const tl = use.tasks ? await taskLists() : [];
   return (r.items || []).map((c: any) => ({
     id: c.id,
     full: c.summaryOverride || c.summary || c.id,

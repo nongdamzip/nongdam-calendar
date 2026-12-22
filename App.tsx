@@ -21,7 +21,7 @@ import { canLock, lockAvailable, unlock } from "./src/lib/lock";
 import Constants from "expo-constants";
 import { find } from "./src/lib/search";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
-import { Prefs, addAnns, ensureTags, getSaved, loadSaved, save, setGoogle, setPref, useSaved } from "./src/lib/store";
+import { Prefs, addAnns, ensureTags, flush, getSaved, loadSaved, save, setGoogle, setPref, useSaved } from "./src/lib/store";
 import { FONT, useTheme } from "./src/lib/theme";
 import * as SP from "./src/lib/share";
 import { readAnns, vcardLines } from "./src/lib/importAnns";
@@ -152,6 +152,22 @@ function Home() {
   const [ext, setExt] = useState({ open: false, msg: "" });
   const dropCals = (keep: (c: G.Cal) => boolean) => { const l = cals.filter(keep); setCals(l); setActionCals(l); setCache({}); };
   const googleOff = async () => { await G.signOut(); setGoogle(""); setSigned(false); dropCals((c) => IOS.isIos(c.id)); };
+  // the Google account's calendars and its to-do lists are connected each on its own (one sign-in for both)
+  const gOn = async (w: "cal" | "tasks") => {
+    const u = getSaved().gUse;
+    if (signed) { save({ gUse: { ...u, [w]: true } }); setExt({ open: false, msg: "" }); return bootRef.current(); }
+    save({ gUse: { cal: w == "cal", tasks: w == "tasks" } });
+    await flush();
+    setExt({ open: false, msg: "" });
+    Platform.OS == "web" ? G.webSignIn() : prompt();
+  };
+  const gOff = async (w: "cal" | "tasks") => {
+    const n = { ...getSaved().gUse, [w]: false };
+    // neither left: sign out of Google
+    if (!n.cal && !n.tasks) { save({ gUse: { cal: true, tasks: true } }); return googleOff(); }
+    save({ gUse: n });
+    dropCals((c) => (w == "cal" ? IOS.isIos(c.id) || G.isGt(c.id) : !G.isGt(c.id)));
+  };
   const appleOn = async () => {
     if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
     IOS.setOn(true); save({ ios: true }); setExt({ open: false, msg: "" });
@@ -1062,19 +1078,28 @@ function Home() {
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "center", padding: 24 }} onPress={() => setExt({ ...ext, open: false })} accessibilityLabel="닫기">
           <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 12, maxWidth: 420, width: "100%", alignSelf: "center" }}>
             <T style={{ fontSize: 20, letterSpacing: -0.6 }}>외부 캘린더 연결</T>
-            <View style={{ gap: 6 }}>
-              <T style={{ fontSize: 16, fontFamily: FONT.semi }}>구글 캘린더</T>
-              {signed ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <T style={{ fontSize: 14, color: t.sub, flexShrink: 1 }}>{"연결됨" + (G.account() ? " · " + G.account() : "")}</T>
-                  <Btn kind="danger" label="연결 끊기" onPress={googleOff} textStyle={{ fontSize: 14 }} />
+            {(["cal", "tasks"] as const).map((w) => {
+              const on = signed && saved.gUse[w];
+              return (
+                <View key={w} style={{ gap: 6 }}>
+                  <T style={{ fontSize: 16, fontFamily: FONT.semi }}>{w == "cal" ? "구글 캘린더" : "구글 할일"}</T>
+                  {on ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <T style={{ fontSize: 14, color: t.sub, flexShrink: 1 }}>{"연결됨" + (G.account() ? " · " + G.account() : "")}</T>
+                      <Btn kind="danger" label="연결 끊기" onPress={() => gOff(w)} textStyle={{ fontSize: 14 }} />
+                    </View>
+                  ) : G.googleReady() ? (
+                    <>
+                      {w == "tasks" && <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"구글 할일(Tasks)의 목록을 할일 목록에서 함께 보고, 체크하거나 추가할 수 있어요."}</T>}
+                      <Btn kind="solid" label={w == "cal" ? "구글 캘린더 연결" : "구글 할일 연결"} disabled={!signed && Platform.OS != "web" && !req} style={{ alignSelf: "flex-start" }} onPress={() => gOn(w)} />
+                    </>
+                  ) : (
+                    <T style={{ fontSize: 14, color: t.sub }}>지금은 구글을 연결할 수 없어요.</T>
+                  )}
+                  {on && w == "tasks" && !!G.tasksWhy && <T style={{ fontSize: 13, color: t.blue, lineHeight: 19 }}>{G.tasksWhy}</T>}
                 </View>
-              ) : G.googleReady() ? (
-                <Btn kind="solid" label="구글 캘린더 연결" disabled={Platform.OS != "web" && !req} style={{ alignSelf: "flex-start" }} onPress={() => { setExt({ ...ext, open: false }); Platform.OS == "web" ? G.webSignIn() : prompt(); }} />
-              ) : (
-                <T style={{ fontSize: 14, color: t.sub }}>지금은 구글 캘린더를 연결할 수 없어요.</T>
-              )}
-            </View>
+              );
+            })}
             <View style={{ height: 1, backgroundColor: t.line }} />
             <View style={{ gap: 6 }}>
               <T style={{ fontSize: 16, fontFamily: FONT.semi }}>애플 캘린더</T>
