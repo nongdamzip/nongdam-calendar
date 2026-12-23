@@ -73,6 +73,46 @@
         {
           "faceIDPermission": "앱을 열 때 Face ID로 잠금을 풀어요."
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "MonthWidget",
+              "label": "달력",
+              "description": "이번 달 일정을 한눈에 봅니다.",
+              "minWidth": "250dp",
+              "minHeight": "250dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 4,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "ListWidget",
+              "label": "일정 목록",
+              "description": "오늘부터 다가오는 일정과 할일.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "TodayWidget",
+              "label": "오늘",
+              "description": "오늘 일정과 할일을 간단히 봅니다.",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ],
     "scheme": [

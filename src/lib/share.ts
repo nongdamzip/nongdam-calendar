@@ -6,7 +6,7 @@ import * as G from "./google";
 import { Entry, annNote, annsIn, itemsIn, roCals } from "./model";
 import { Role, Saved, Shared, getSaved, save, tagIndex } from "./store";
 import { own, toggle } from "./actions";
-import { ExtensionStorage } from "@bacons/apple-targets";
+import { shelf } from "./shelf";
 
 // A project's share page: the app writes the project's schedule to Firestore,
 // the page at <SITE>/p/?id=<id> reads it (see public/p and README).
@@ -306,22 +306,20 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
   return { v: 1, updated: today(), at: Date.now(), from, to, items, slots };
 }
 
-// ---- the app's own widgets (iPhone) ----
-// The app keeps the same feed in the App Group, where its widgets read it at once; with the
+// ---- the app's own widgets (iPhone, Android) ----
+// The app keeps the same feed on the phone (shelf.ts), where its widgets read it at once; with the
 // widget code they also fetch the feed themselves, for changes made on other devices.
-export const APP_GROUP = "group.com.nongdam.calendar";
-const shelf = Platform.OS == "ios" ? new ExtensionStorage(APP_GROUP) : undefined;
 let shelved = "";
-function shelve(f: Feed) {
+async function shelve(f: Feed) {
   if (!shelf) return;
   const h = feedHash(f) + getSaved().widget;
   if (h == shelved) return;
-  shelf.set("feed", JSON.stringify(f));
+  await shelf.set("feed", JSON.stringify(f));
   // the feed now says what is done (the widget's ticks were taken in before it): the widget's own marks go
-  shelf.remove("ticks");
-  shelf.set("code", getSaved().widget || "");
+  await shelf.remove("ticks");
+  await shelf.set("code", getSaved().widget || "");
   shelved = h;
-  ExtensionStorage.reloadWidget();
+  shelf.reload();
 }
 const feedHash = (f: Feed) => JSON.stringify(f.items) + JSON.stringify(f.slots) + f.from;
 /** make the widget's feed (or keep the old one), fill it, and give back its code */
@@ -728,13 +726,13 @@ async function applyChecks(wid: string, cals: G.Cal[]) {
   // done: empty the list, so a tick is applied once
   await fetch(checksUrl(wid), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
 }
-/** ticks made on this iPhone's widgets: they wait in the App Group ("pending"), no code or server needed */
+/** ticks made on this phone's widgets: they wait in the App Group ("pending"), no code or server needed */
 async function applyLocalTicks(cals: G.Cal[]) {
-  const raw = shelf?.get("pending");
+  const raw = await shelf?.get("pending");
   if (!raw) return;
   let p: Record<string, string> = {};
   try { p = JSON.parse(raw); } catch {}
-  shelf!.remove("pending");
+  await shelf!.remove("pending");
   if (Object.keys(p).length) await applyTicks(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v == "1"])), cals);
 }
 /** tick or untick the to-dos named (by checkKey) as the widget asks */
@@ -786,7 +784,7 @@ async function syncNow() {
     let feed: Feed | undefined;
     if (shelf) {
       try {
-        shelve((feed = await buildFeed(calsNow)));
+        await shelve((feed = await buildFeed(calsNow)));
       } catch {
         // next time
       }
