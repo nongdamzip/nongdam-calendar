@@ -155,18 +155,19 @@ function Home() {
   const googleOff = async () => { await G.signOut(); setGoogle(""); setSigned(false); dropCals((c) => IOS.isIos(c.id)); };
   // the Google account's calendars and its to-do lists are connected each on its own (one sign-in for both)
   const gOn = async (w: "cal" | "tasks") => {
-    const u = getSaved().gUse;
-    if (signed) { save({ gUse: { ...u, [w]: true } }); setExt({ open: false, msg: "" }); return bootRef.current(); }
-    save({ gUse: { cal: w == "cal", tasks: w == "tasks" } });
+    const u = getSaved().gParts;
+    // signed in for the other part: Google is asked again, for this part's permission too
+    save({ gParts: signed ? { ...u, [w]: true } : { cal: w == "cal", tasks: w == "tasks" } });
     await flush();
     setExt({ open: false, msg: "" });
-    Platform.OS == "web" ? G.webSignIn() : prompt();
+    if (Platform.OS == "web") return G.webSignIn(false, signed ? G.account() : "");
+    setGAsk(true); // the request is made again with the new permissions: prompt once it is ready
   };
   const gOff = async (w: "cal" | "tasks") => {
-    const n = { ...getSaved().gUse, [w]: false };
+    const n = { ...getSaved().gParts, [w]: false };
     // neither left: sign out of Google
-    if (!n.cal && !n.tasks) { save({ gUse: { cal: true, tasks: true } }); return googleOff(); }
-    save({ gUse: n });
+    if (!n.cal && !n.tasks) { save({ gParts: { cal: true, tasks: false } }); return googleOff(); }
+    save({ gParts: n });
     dropCals((c) => (w == "cal" ? IOS.isIos(c.id) || G.isGt(c.id) : !G.isGt(c.id)));
   };
   const appleOn = async () => {
@@ -194,14 +195,19 @@ function Home() {
   const turn = useRef(0);
 
   // ---- Google sign-in ----
+  const gScopes = useMemo(() => G.scopes(), [saved.gParts?.cal, saved.gParts?.tasks]);
+  const [gAsk, setGAsk] = useState(false);
   const [req, res, prompt] = Google.useAuthRequest({
     iosClientId: G.CLIENT.ios || undefined,
     androidClientId: G.CLIENT.android || undefined,
     webClientId: G.CLIENT.web || undefined,
     clientId: G.clientId() || "none",
-    scopes: G.SCOPES,
+    scopes: gScopes,
     extraParams: { access_type: "offline", prompt: "consent", ...(getSaved().google.email ? { login_hint: getSaved().google.email } : {}) },
   });
+  useEffect(() => {
+    if (gAsk && req && gScopes.every((x) => req.scopes?.includes(x))) { setGAsk(false); prompt(); }
+  }, [gAsk, req, gScopes]);
   useEffect(() => {
     if (res?.type != "success" || !res.authentication) return;
     const a = res.authentication;
@@ -1131,7 +1137,7 @@ function Home() {
           <Pressable onPress={() => {}} style={{ backgroundColor: t.bg, borderWidth: 1, borderColor: t.ink, padding: 16, gap: 12, maxWidth: 420, width: "100%", alignSelf: "center" }}>
             <T style={{ fontSize: 20, letterSpacing: -0.6 }}>외부 캘린더 연결</T>
             {(["cal", "tasks"] as const).map((w) => {
-              const on = signed && saved.gUse[w];
+              const on = signed && saved.gParts[w];
               return (
                 <View key={w} style={{ gap: 6 }}>
                   <T style={{ fontSize: 16, fontFamily: FONT.semi }}>{w == "cal" ? "구글 캘린더" : "구글 할일"}</T>

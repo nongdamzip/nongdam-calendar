@@ -19,6 +19,11 @@ export const googleReady = () => !!clientId();
 const PROXY = process.env.EXPO_PUBLIC_GOOGLE_PROXY || "";
 const kind = () => (Platform.OS == "ios" ? "ios" : Platform.OS == "android" ? "android" : "web");
 export const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/tasks"];
+/** only what was connected is asked for: the calendars, the to-do lists (Tasks), or both */
+export const scopes = () => {
+  const u = getSaved().gParts || { cal: true, tasks: false };
+  return ["openid", "email", ...(u.cal ? [SCOPES[2]] : []), ...(u.tasks ? [SCOPES[3]] : [])];
+};
 export const discovery = { tokenEndpoint: "https://oauth2.googleapis.com/token", revocationEndpoint: "https://oauth2.googleapis.com/revoke" };
 
 type Tok = { access: string; refresh: string; exp: number; email?: string; c?: string };
@@ -91,7 +96,7 @@ export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
 const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
 export function webSignIn(silent = false, hint = "") {
   const p = new URLSearchParams({
-    client_id: CLIENT.web, redirect_uri: here(), response_type: PROXY ? "code" : "token", scope: SCOPES.join(" "), include_granted_scopes: "true", state: "nongdam",
+    client_id: CLIENT.web, redirect_uri: here(), response_type: PROXY ? "code" : "token", scope: scopes().join(" "), include_granted_scopes: "true", state: "nongdam",
     // with the proxy: a code for a refresh token, which Google gives only when it asks for consent
     ...(PROXY ? { access_type: "offline" } : {}),
     // the account's own Google account, if known: Google goes straight to it
@@ -264,7 +269,7 @@ const taskUrl = (cal: string, id = "") => `${TASKS}/lists/${cid(cal.slice(GT.len
 
 export async function listCalendars(): Promise<Cal[]> {
   // the calendars and the to-do lists are each brought in only when chosen (Settings > 외부 캘린더)
-  const use = getSaved().gUse || { cal: true, tasks: true };
+  const use = getSaved().gParts || { cal: true, tasks: false };
   const r = use.cal ? await api("/users/me/calendarList", {}, { maxResults: "250" }) : { items: [] };
   const tl = use.tasks ? await taskLists() : [];
   return (r.items || []).map((c: any) => ({
