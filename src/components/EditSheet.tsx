@@ -70,6 +70,14 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   // and a field it would cover is scrolled up into sight
   const [sheetTop, setSheetTop] = useState(0);
   const sv = useRef<any>(null), sy = useRef(0), footH = useRef(70);
+  // room under the fields as tall as the keyboard: whatever it covers can always be scrolled up into sight
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    if (Platform.OS != "ios") return;
+    const a = Keyboard.addListener("keyboardWillShow", (e) => setKb(e.endCoordinates.height));
+    const b = Keyboard.addListener("keyboardWillHide", () => setKb(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   const reveal = (e: any) => {
     if (Platform.OS != "ios") return;
     const n = e?.currentTarget || e?.target;
@@ -261,6 +269,9 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   ] as [string, string, string, boolean][]).filter(([k, , , ok]) => ok && !has(k));
   const addPart = (k: string) => {
     setMore((m) => [...m, k]); setAdding(false);
+    // repeat, alarm and private are picked, not typed: the keyboard goes, and the new part is scrolled to
+    if (k != "loc" && k != "note") Keyboard.dismiss();
+    setTimeout(() => sv.current?.scrollToEnd({ animated: true }), 300);
     if (k == "alarm" && alarm == null) { autoAl.current = false; setAlarm(defAl(isTodo || all) ?? (isTodo || all ? 0 : 10)); askAlarms(); }
     if (k == "priv") setPriv(true);
   };
@@ -270,7 +281,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     <Modal visible={open} animationType="slide" presentationStyle={Platform.OS == "ios" ? "pageSheet" : undefined} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS == "ios" ? "padding" : undefined} keyboardVerticalOffset={sheetTop} style={{ flex: 1, backgroundColor: t.bg }}
         onLayout={(e) => setSheetTop(Math.max(0, Dimensions.get("screen").height - e.nativeEvent.layout.height))}>
-        <ScrollView ref={sv} onScroll={(e) => { sy.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16 }}>
+        <ScrollView ref={sv} onScroll={(e) => { sy.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16, paddingBottom: 20 + kb }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
             <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : x!.cal.startsWith("ios:") ? "이 일정은 아이폰 캘린더 앱에서 수정해 주세요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
