@@ -1,0 +1,38 @@
+# Builds the Android app on a GitHub Linux machine (free for a public repository), with Expo's tools but not its servers.
+# The signing key is kept by EAS (made there on the first run), so EXPO_TOKEN is needed.
+# The APK goes to a GitHub release (a pre-release), to install on a phone straight from its link.
+name: Android app (GitHub Linux)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Build (here, not on Expo's servers)
+        run: npx eas-cli@latest build --platform android --profile apk --local --non-interactive --output "$PWD/NongdamTime.apk"
+      - name: The signing certificate's fingerprints (for the Google sign-in's Android client)
+        run: |
+          S=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$S/apksigner" verify --print-certs NongdamTime.apk | grep -i "SHA-1\|SHA-256" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Put the APK on a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="android-${{ github.run_number }}"
+          gh release create "$T" NongdamTime.apk --prerelease --title "Android $T" --notes "Android test build from ${GITHUB_SHA::7}"
+          echo "https://github.com/${{ github.repository }}/releases/download/$T/NongdamTime.apk" | tee -a "$GITHUB_STEP_SUMMARY"

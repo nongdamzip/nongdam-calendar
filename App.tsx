@@ -17,7 +17,7 @@ import { MON, addMonths, dd, gridRange, longDay, md, plus, today } from "./src/l
 import * as G from "./src/lib/google";
 import * as IOS from "./src/lib/ios";
 import { ALL_DAY, TIMED, askAlarms, planAlarms, setBadge } from "./src/lib/notify";
-import { canLock, lockAvailable, unlock } from "./src/lib/lock";
+import { BIO, canLock, lockAvailable, unlock } from "./src/lib/lock";
 import Constants from "expo-constants";
 import { find } from "./src/lib/search";
 import { Entry, ORD, annsIn, itemsIn, late } from "./src/lib/model";
@@ -171,7 +171,7 @@ function Home() {
     dropCals((c) => (w == "cal" ? IOS.isIos(c.id) || G.isGt(c.id) : !G.isGt(c.id)));
   };
   const appleOn = async () => {
-    if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
+    if (!(await IOS.connect().catch(() => false))) return setExt((o) => ({ ...o, msg: Platform.OS == "android" ? "캘린더 권한이 꺼져 있어요. 설정 > 애플리케이션 > NongdamTime > 권한에서 캘린더를 허용해 주세요." : "캘린더 접근이 꺼져 있어요. 설정 앱 > 개인정보 보호 및 보안 > 캘린더에서 NongdamTime을 허용해 주세요." }));
     IOS.setOn(true); save({ ios: true }); setExt({ open: false, msg: "" });
     bootRef.current();
   };
@@ -841,7 +841,7 @@ function Home() {
                 ["공유 캘린더", "", Object.keys(saved.shared).map((x) => "sc:" + x)],
                 ["구글 캘린더", G.account(), ids((c) => !IOS.isIos(c.id) && !G.isGt(c.id))],
                 ["구글 할일", G.account(), ids((c) => G.isGt(c.id))],
-                ["아이폰 캘린더", "", ids((c) => IOS.isIos(c.id) && !IOS.isRem(c.id))],
+                [IOS.PHONE + " 캘린더", "", ids((c) => IOS.isIos(c.id) && !IOS.isRem(c.id))],
                 ["아이폰 미리 알림", "", ids((c) => IOS.isRem(c.id))],
               ];
               const label = new Map(sources);
@@ -1160,22 +1160,22 @@ function Home() {
             })}
             <View style={{ height: 1, backgroundColor: t.line }} />
             <View style={{ gap: 6 }}>
-              <T style={{ fontSize: 16, fontFamily: FONT.semi }}>애플 캘린더</T>
+              <T style={{ fontSize: 16, fontFamily: FONT.semi }}>{Platform.OS == "android" ? "휴대폰 캘린더" : "애플 캘린더"}</T>
               {!IOS.iosReady() ? (
-                <T style={{ fontSize: 14, color: t.sub, lineHeight: 20 }}>아이폰 앱에서 연결할 수 있어요.</T>
+                <T style={{ fontSize: 14, color: t.sub, lineHeight: 20 }}>휴대폰 앱에서 연결할 수 있어요.</T>
               ) : saved.ios ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <T style={{ fontSize: 14, color: t.sub }}>연결됨 · 이 아이폰의 캘린더</T>
+                  <T style={{ fontSize: 14, color: t.sub }}>연결됨 · 이 {IOS.PHONE}의 캘린더</T>
                   <Btn kind="danger" label="연결 끊기" onPress={appleOff} textStyle={{ fontSize: 14 }} />
                 </View>
               ) : (
                 <>
-                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{"아이폰 캘린더 앱의 일정(iCloud 등)을 함께 보고 추가할 수 있어요."}</T>
-                  <Btn kind="solid" label="애플 캘린더 연결" style={{ alignSelf: "flex-start" }} onPress={appleOn} />
+                  <T style={{ fontSize: 13, color: t.sub, lineHeight: 19 }}>{Platform.OS == "android" ? "휴대폰 캘린더 앱의 일정(삼성 캘린더 등)을 함께 보고 추가할 수 있어요." : "아이폰 캘린더 앱의 일정(iCloud 등)을 함께 보고 추가할 수 있어요."}</T>
+                  <Btn kind="solid" label={Platform.OS == "android" ? "휴대폰 캘린더 연결" : "애플 캘린더 연결"} style={{ alignSelf: "flex-start" }} onPress={appleOn} />
                 </>
               )}
             </View>
-            {IOS.iosReady() && <>
+            {IOS.remReady() && <>
               <View style={{ height: 1, backgroundColor: t.line }} />
               <View style={{ gap: 6 }}>
                 <T style={{ fontSize: 16, fontFamily: FONT.semi }}>아이폰 미리 알림</T>
@@ -1208,7 +1208,7 @@ function Home() {
             type Pick = { label: string; opts: [any, string][]; cur: any; pick: (v: any) => void; note?: string };
             const picks: Record<string, Pick> = {
               cal: { label: "기본 캘린더", opts: calOpts, cur: calCur, pick: (v) => save({ defCal: { id: v, t: Date.now() } }), note: "새 일정을 만들 때 먼저 선택되는 캘린더예요. 할일과 기념일은 앱에 저장됩니다." + (!signed && !saved.ios ? " 외부 캘린더를 연결하면 그 캘린더도 고를 수 있어요." : "") },
-              todo: { label: "기본 할일 목록", opts: [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => c.write && G.isTaskList(c.id)).map((c) => [c.id, c.full] as [string, string])], cur: pf.todoCal, pick: (v) => setPref({ todoCal: v }), note: "새 할일이 먼저 들어가는 곳이에요. 구글 할일이나 아이폰 미리 알림을 고르면 그 앱에도 바로 저장돼요." + (G.tasksWhy ? " " + G.tasksWhy : "") },
+              todo: { label: "기본 할일 목록", opts: [["device", "내 캘린더"], ...Object.entries(saved.shared).filter(([, c]) => c.role != "view").map(([id, c]) => ["sc:" + id, "공유 · " + c.name] as [string, string]), ...cals.filter((c) => c.write && G.isTaskList(c.id)).map((c) => [c.id, c.full] as [string, string])], cur: pf.todoCal, pick: (v) => setPref({ todoCal: v }), note: (IOS.remReady() ? "새 할일이 먼저 들어가는 곳이에요. 구글 할일이나 아이폰 미리 알림을 고르면 그 앱에도 바로 저장돼요." : "새 할일이 먼저 들어가는 곳이에요. 구글 할일을 고르면 그 앱에도 바로 저장돼요.") + (G.tasksWhy ? " " + G.tasksWhy : "") },
               week: { label: "주 시작 요일", opts: [[0, "일요일"], [1, "월요일"]], cur: saved.weekMon ? 1 : 0, pick: (v) => save({ weekMon: !!v }) },
               start: { label: "시작 화면", opts: [["month", "달력"], ["todo", "할일"]], cur: pf.start, pick: (v) => setPref({ start: v }) },
               theme: { label: "테마", opts: [["auto", "시스템 설정"], ["light", "밝게"], ["dark", "어둡게"]], cur: pf.theme, pick: (v) => setPref({ theme: v }) },
@@ -1223,7 +1223,7 @@ function Home() {
                 if (v && !(await askAlarms())) return setLockMsg("알림이 꺼져 있어서 배지를 표시할 수 없어요. 설정 > NongdamTime > 알림");
                 setLockMsg(""); setPref({ badge: !!v });
               } },
-              lock: { label: "Face ID 잠금", opts: [[0, "끔"], [1, "켬"]], cur: pf.lock ? 1 : 0, note: "앱을 열 때 Face ID로 잠금을 풀어요.", pick: async (v) => {
+              lock: { label: BIO + " 잠금", opts: [[0, "끔"], [1, "켬"]], cur: pf.lock ? 1 : 0, note: BIO == "Face ID" ? "앱을 열 때 Face ID로 잠금을 풀어요." : "앱을 열 때 지문이나 얼굴로 잠금을 풀어요.", pick: async (v) => {
                 if (!v) { setLockMsg(""); return setPref({ lock: false }); }
                 const why = await canLock();
                 setLockMsg(why);

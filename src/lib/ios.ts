@@ -9,7 +9,11 @@ import { join, split } from "./model";
 // gives events in the shape Google's API uses, so the rest of the app treats both the same.
 export const PREFIX = "ios:";
 export const isIos = (cal: string) => cal.startsWith(PREFIX);
-export const iosReady = () => Platform.OS == "ios";
+// Android's own calendars come the same way (expo-calendar reads both); its Reminders do not exist
+export const iosReady = () => Platform.OS == "ios" || Platform.OS == "android";
+export const remReady = () => Platform.OS == "ios";
+/** what the phone is called on screen */
+export const PHONE = Platform.OS == "android" ? "휴대폰" : "아이폰";
 // on while the person has connected the iPhone's calendars (and allowed them)
 let on = false;
 export const setOn = (v: boolean) => (on = v);
@@ -30,7 +34,7 @@ export async function connectReminders() {
   try { return (await Cal.requestRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
 }
 export async function remAllowed() {
-  if (!iosReady()) return false;
+  if (!remReady()) return false;
   try { return (await Cal.getRemindersPermissionsAsync()).status == "granted"; } catch { return false; }
 }
 async function remLists(): Promise<ICal[]> {

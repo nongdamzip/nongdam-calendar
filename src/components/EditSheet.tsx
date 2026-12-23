@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Dimensions, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as IOS from "../lib/ios";
 import { Scope, Vals, own, remove, saveEntry, seriesOf, alarmOf } from "../lib/actions";
 import { ALL_DAY, TIMED, alarmText, askAlarms } from "../lib/notify";
 import { DAY, dow, key, longDay, plus, span, today } from "../lib/date";
@@ -284,7 +285,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
         <ScrollView ref={sv} onScroll={(e) => { sy.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: Platform.OS == "ios" ? 24 : ins.top + 16, paddingBottom: 20 + kb }}>
           <T style={{ fontSize: 28, letterSpacing: -1.2, marginBottom: 12 }}>{ro ? x!.title : x ? KIND[x.kind] + " 수정" : "추가"}</T>
           {ro ? (
-            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : x!.cal.startsWith("ios:") ? "이 일정은 아이폰 캘린더 앱에서 수정해 주세요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
+            <T style={{ fontSize: 14, color: t.sub }}>{x!.src == "device" && x!.cal.startsWith("sc:") ? "보기 전용 공유 캘린더 일정이에요." : x!.bday ? "구글 연락처의 생일은 연락처에서 수정해 주세요." : x!.hol ? "휴일 일정은 수정할 수 없어요." : x!.cal.startsWith("ios:") ? "이 일정은 " + IOS.PHONE + " 캘린더 앱에서 수정해 주세요." : "이 일정은 구글 캘린더에서 수정해 주세요."}</T>
           ) : (
             <>
               {!x?.ann && (
@@ -430,7 +431,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     <>
                       <Seg items={(isTodo || all ? ALL_DAY : TIMED) as [number, string][]} on={(v) => alarm == v} pick={(v) => { autoAl.current = false; setAlarm(v); }} />
                       {!(isTodo || all ? ALL_DAY : TIMED).some(([v]) => v == alarm) && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>{alarmText(alarm, isTodo || all)}</T>}
-                      {Platform.OS == "web" && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>알림은 아이폰 앱에서 울려요.</T>}
+                      {Platform.OS == "web" && <T style={{ fontSize: 13, color: t.sub, marginTop: 6 }}>알림은 휴대폰 앱에서 울려요.</T>}
                     </>
                   )}
                   {has("priv") && <Check label="비공개" value={priv} set={setPriv} />}
