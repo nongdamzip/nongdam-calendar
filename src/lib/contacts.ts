@@ -47,16 +47,19 @@ async function readAll(): Promise<Ann[]> {
       const add = (k: string, m: number | undefined, dd: number | undefined, y: number | undefined, what: string, lunar = false, leap = false) =>
         ok(m, dd) && out.push({ id: `ct_${id}_${k}`.replace(/[^A-Za-z0-9_:-]/g, "_"), name: `${who} ${what}`, m: m!, d: dd!, y: lunar ? 0 : year(y), lunar, leap, color: "" });
       const b = d.birthday;
-      if (b) add("b", b.month, b.day, b.year, "생일");
+      // the birthday itself may be in the Korean (or Chinese) lunar calendar, picked in Contacts
+      const lun = (c: any) => /chinese|dangi|korean/i.test(String(c || ""));
+      if (b?.calendar && !/gregorian/i.test(b.calendar)) seen.push("birthday:" + b.calendar);
+      if (b) lun(b.calendar) ? add("bl", b.month, b.day, 0, "음력 생일", true, !!b.leap) : add("b", b.month, b.day, b.year, "생일");
       const l = d.nonGregorianBirthday;
       if (l) seen.push(String(l.raw || l.calendar));
       if (l && /chinese|korean|dangi/i.test(String(l.calendar))) add("l", l.month, l.day, 0, "음력 생일", true, !!l.leap);
       for (const x of d.dates || []) {
         const lab = String(x.label || "");
         // a date labelled 음력 (or lunar) is a lunar one: "음력 생일", "음력생일", "엄마 음력"...
-        if (/음력|lunar/i.test(lab)) {
-          seen.push("label:" + lab);
-          add("d" + (x.id || lab), x.date?.month, x.date?.day, 0, /생일|birth/i.test(lab) || lab.trim() == "음력" ? "음력 생일" : lab, true);
+        if (/음력|lunar/i.test(lab) || lun(x.date?.calendar)) {
+          seen.push("date:" + (x.date?.calendar || lab));
+          add("d" + (x.id || lab), x.date?.month, x.date?.day, 0, /생일|birth/i.test(lab) || lab.trim() == "음력" ? "음력 생일" : !lab || /anniversary|_\$!</i.test(lab) ? "음력 기념일" : lab, true);
           continue;
         }
         if (/birthday/i.test(lab)) continue; // the birthday above

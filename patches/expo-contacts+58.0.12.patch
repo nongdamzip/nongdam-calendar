@@ -1,3 +1,49 @@
+diff --git a/node_modules/expo-contacts/ios/next/mappers/fields/DateMapper.swift b/node_modules/expo-contacts/ios/next/mappers/fields/DateMapper.swift
+index ea6e076..f519765 100644
+--- a/node_modules/expo-contacts/ios/next/mappers/fields/DateMapper.swift
++++ b/node_modules/expo-contacts/ios/next/mappers/fields/DateMapper.swift
+@@ -17,13 +17,16 @@ struct DateMapper: ContactRecordMapper {
+ 
+   func cnLabeledValueToExistingRecord(_ labeledValue: CNLabeledValue<NSDateComponents>) -> ExistingDateRecord {
+     let dateComponents = labeledValue.value as NSDateComponents
++    var date = ContactDateNext(
++      year: dateComponents.year,
++      month: dateComponents.month,
++      day: dateComponents.day
++    )
++    date.calendar = dateComponents.calendar.map { String(describing: $0.identifier) }
++    date.leap = dateComponents.isLeapMonth
+     return ExistingDateRecord(
+       id: labeledValue.identifier,
+-      date: ContactDateNext(
+-        year: dateComponents.year,
+-        month: dateComponents.month,
+-        day: dateComponents.day
+-      ),
++      date: date,
+       label: ContactLabelMapper.toRecordLabel(labeledValue.label)
+     )
+   }
+diff --git a/node_modules/expo-contacts/ios/next/mappers/property/BirthdayMapper.swift b/node_modules/expo-contacts/ios/next/mappers/property/BirthdayMapper.swift
+index 6192d0b..1faa233 100644
+--- a/node_modules/expo-contacts/ios/next/mappers/property/BirthdayMapper.swift
++++ b/node_modules/expo-contacts/ios/next/mappers/property/BirthdayMapper.swift
+@@ -28,10 +28,14 @@ struct BirthdayMapper: PropertyMapper {
+     guard let month = value.month, let day = value.day else {
+       return nil
+     }
+-    return ContactDateNext(
++    // the birthday can be kept in another calendar (the Korean lunar one): say which
++    var dto = ContactDateNext(
+       year: value.year,
+       month: month,
+       day: day
+     )
++    dto.calendar = value.calendar.map { String(describing: $0.identifier) }
++    dto.leap = value.isLeapMonth ?? false
++    return dto
+   }
+ }
 diff --git a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift b/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
 index 78371a1..d7b0698 100644
 --- a/node_modules/expo-contacts/ios/next/mappers/property/NonGregorianBirthdayMapper.swift
@@ -69,6 +115,20 @@ index d6b5f78..8f21c70 100644
    @Field var day: Int
    @Field var calendar: NonGregorianBirthdayCalendar = .islamic
 +  @Field var raw: String? = nil
++  @Field var leap: Bool = false
+ 
+   init() {}
+ 
+diff --git a/node_modules/expo-contacts/ios/next/records/fields/DateRecord.swift b/node_modules/expo-contacts/ios/next/records/fields/DateRecord.swift
+index 2eba57e..2f3b74c 100644
+--- a/node_modules/expo-contacts/ios/next/records/fields/DateRecord.swift
++++ b/node_modules/expo-contacts/ios/next/records/fields/DateRecord.swift
+@@ -29,6 +29,9 @@ struct ContactDateNext: Record {
+   @Field var year: Int?
+   @Field(FieldOption.required) var month: Int
+   @Field(FieldOption.required) var day: Int
++  // read only: the calendar the date is in ("gregorian", "chinese", "dangi"...), and a leap month
++  @Field var calendar: String? = nil
 +  @Field var leap: Bool = false
  
    init() {}

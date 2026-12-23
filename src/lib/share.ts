@@ -317,6 +317,8 @@ function shelve(f: Feed) {
   const h = feedHash(f) + getSaved().widget;
   if (h == shelved) return;
   shelf.set("feed", JSON.stringify(f));
+  // the feed now says what is done (the widget's ticks were taken in before it): the widget's own marks go
+  shelf.remove("ticks");
   shelf.set("code", getSaved().widget || "");
   shelved = h;
   ExtensionStorage.reloadWidget();

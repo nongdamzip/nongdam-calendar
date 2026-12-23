@@ -137,11 +137,13 @@ struct Refresh: AppIntent {
 struct Tick: AppIntent {
   static var title: LocalizedStringResource = "할일 체크"
   @Parameter(title: "id") var id: String
+  @Parameter(title: "done") var done: Bool
   init() {}
-  init(id: String) { self.id = id }
+  init(id: String, done: Bool) { self.id = id; self.done = done }
   func perform() async throws -> some IntentResult {
     var ticks = (shelf?.dictionary(forKey: "ticks") as? [String: String]) ?? [:]
-    let v = ticks[id] == "1" ? "0" : "1"
+    // what it shows now: a tick made here, else as it came (done where it lives)
+    let v = (ticks[id] ?? (done ? "1" : "0")) == "1" ? "0" : "1"
     ticks[id] = v
     shelf?.set(ticks, forKey: "ticks")
     // for the app, which takes them when it next opens: no code or server needed on this iPhone
@@ -159,7 +161,11 @@ struct Tick: AppIntent {
     return .result()
   }
 }
-func ticked(_ x: Item) -> Bool { guard let i = x.i else { return false }; return (shelf?.dictionary(forKey: "ticks") as? [String: String])?[i] == "1" }
+/// a to-do shows ticked when it was ticked here, or came done (in the app, Reminders, Google)
+func ticked(_ x: Item) -> Bool {
+  guard let i = x.i, let t = (shelf?.dictionary(forKey: "ticks") as? [String: String])?[i] else { return x.done }
+  return t == "1"
+}
 
 func round(_ icon: String, _ intent: some AppIntent, hidden: Bool = false) -> some View {
   Button(intent: intent) { Image(systemName: icon).font(.system(size: 17)).foregroundColor(GRAY).frame(width: 32, height: 32) }
@@ -192,7 +198,8 @@ struct MonthView: View {
     let headH: CGFloat = 36, W = size.width, H = size.height - headH
     let w0 = floor(W / K), h0 = floor(H / K), cw = floor(w0 / 7)
     let wh = floor((h0 - wdH - 2 - CGFloat(weeks.count) * 0.5) / CGFloat(weeks.count))
-    let all = (e.feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty }.sorted(by: order)
+    // a done to-do stays, ticked, as in the app
+    let all = (e.feed?.items ?? []).filter { (!$0.done || $0.kind == "todo") && !$0.name.isEmpty }.sorted(by: order)
     let maxL = max(0, Int((wh - 0.5 - DH - 2 - RH - 1 - MH - 1) / RL))
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
@@ -312,7 +319,7 @@ struct Row { let item: Item; let day: String }
 /// what is still ahead, by day: a range under way stands at today, a timed event goes once it ends
 func ahead(_ feed: Feed?, _ now: Date) -> [Row] {
   let today = key(now), t = hm(now)
-  return (feed?.items ?? []).filter { !$0.done && !$0.name.isEmpty && $0.end >= today }
+  return (feed?.items ?? []).filter { (!$0.done || $0.kind == "todo") && !$0.name.isEmpty && $0.end >= today }
     .map { Row(item: $0, day: max($0.start, today)) }
     .filter { !($0.day == today && $0.item.kind == "event" && $0.item.timed && ($0.item.et ?? "99") <= t && $0.item.end == $0.item.start) }
     .sorted { $0.day != $1.day ? $0.day < $1.day : order($0.item, $1.item) }
@@ -379,7 +386,7 @@ struct ListView: View {
       Text(large ? day + " " + WD[wdOf(r.day)] : day).font(.system(size: E, weight: .semibold)).monospacedDigit().foregroundColor(next ? ACC : INK)
         .lineLimit(1).frame(width: large ? 56 : 40, alignment: .leading).opacity(first ? 1 : 0)
       if x.kind == "todo", let i = x.i {
-        Button(intent: Tick(id: i)) {
+        Button(intent: Tick(id: i, done: x.done)) {
           Image(systemName: done ? "checkmark.square" : "square").font(.system(size: 17)).foregroundColor(done ? ACC : GRAY).frame(width: 34, height: 34)
         }.buttonStyle(.plain)
       }
@@ -431,7 +438,7 @@ struct TodayView: View {
     let o = look(x, slots), done = x.kind == "todo" && ticked(x), late = x.kind == "todo" && x.end < today
     return HStack(spacing: 4) {
       if x.kind == "todo", let i = x.i {
-        Button(intent: Tick(id: i)) {
+        Button(intent: Tick(id: i, done: x.done)) {
           Image(systemName: done ? "checkmark.square" : "square").font(.system(size: 13)).foregroundColor(done ? ACC : GRAY)
         }.buttonStyle(.plain)
       } else if x.timed {
