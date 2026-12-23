@@ -260,16 +260,23 @@ function taskBody(b: any) {
   return t;
 }
 async function listTasks(cal: string, a: string) {
-  const out: any[] = [];
-  let pageToken = "";
-  do {
-    const r = await api(`${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks`, {}, {
-      showCompleted: "true", showHidden: "true", completedMin: new Date(a + "T00:00:00").toISOString(), maxResults: "100", ...(pageToken ? { pageToken } : {}),
-    });
-    out.push(...(r.items || []));
-    pageToken = r.nextPageToken || "";
-  } while (pageToken);
-  return out.filter((t) => !t.deleted && t.title).map(taskToG);
+  const all = async (q: Record<string, string>) => {
+    const out: any[] = [];
+    let pageToken = "";
+    do {
+      const r = await api(`${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks`, {}, { ...q, maxResults: "100", ...(pageToken ? { pageToken } : {}) });
+      out.push(...(r.items || []));
+      pageToken = r.nextPageToken || "";
+    } while (pageToken);
+    return out;
+  };
+  // two asks: with a lower bound on completion, Google leaves out every task not yet done
+  const [open, done] = await Promise.all([
+    all({ showCompleted: "false" }),
+    all({ showCompleted: "true", showHidden: "true", completedMin: new Date(a + "T00:00:00").toISOString() }),
+  ]);
+  const seen = new Set<string>();
+  return [...open, ...done].filter((t) => !t.deleted && t.title && !seen.has(t.id) && seen.add(t.id)).map(taskToG);
 }
 const taskUrl = (cal: string, id = "") => `${TASKS}/lists/${cid(cal.slice(GT.length))}/tasks${id ? "/" + cid(id) : ""}`;
 

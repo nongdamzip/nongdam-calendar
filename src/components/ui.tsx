@@ -1,7 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import React from "react";
 import { Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextProps, TextStyle, View, ViewStyle } from "react-native";
-import { D, hm, key, longDay } from "../lib/date";
+import { D, addMonths, hm, key, longDay, plus, today } from "../lib/date";
 import { FONT, Theme, useTheme } from "../lib/theme";
 
 // On the web, Korean letters are not in Inter Tight and come from the system's font: it needs the weight too,
@@ -55,6 +55,7 @@ export function When({ mode, value, onChange, bad, label, focus }: { mode: "date
   const d = mode == "date" ? (value ? D(value) : new Date()) : new Date(`2000-01-01T${value || "10:00"}:00`);
   const set = (x?: Date) => x && onChange(mode == "date" ? key(x) : hm(x));
   const shown = mode == "date" ? (value ? `${value.slice(0, 4)}. ${longDay(value)}` : "날짜 없음") : value;
+  if (Platform.OS == "web" && mode == "date") return <WebDay value={value} onChange={onChange} bad={bad} label={label} />;
   if (Platform.OS == "web")
     return <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} autoFocus={focus} selectTextOnFocus placeholder={mode == "date" ? "2026-12-31" : "10:00"} />;
   if (Platform.OS == "ios")
@@ -68,6 +69,63 @@ export function When({ mode, value, onChange, bad, label, focus }: { mode: "date
       style={[st.when, { backgroundColor: t.soft, borderColor: bad ? t.red : t.line }]}>
       <T>{shown}</T>
     </Pressable>
+  );
+}
+
+/** the web's date field: tap it for a small month to pick the day from (typing it is still possible) */
+function WebDay({ value, onChange, bad, label }: { value: string; onChange: (v: string) => void; bad?: boolean; label: string }) {
+  const t = useTheme();
+  const [open, setOpen] = React.useState(false);
+  const [mon, setMon] = React.useState((value || today()).slice(0, 8) + "01");
+  React.useEffect(() => { if (open) setMon((value || today()).slice(0, 8) + "01"); }, [open]);
+  const first = D(mon), lead = first.getDay(), days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = [...Array(lead).fill(""), ...Array.from({ length: days }, (_, i) => plus(mon, i))];
+  const pick = (k: string) => { onChange(k); setOpen(false); };
+  const now = today();
+  return (
+    <View>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} placeholder="2026-12-31" style={{ flex: 1 }} onFocus={() => setOpen(true)} />
+        <Pressable accessibilityRole="button" accessibilityLabel="달력에서 고르기" onPress={() => setOpen(!open)}
+          style={{ width: 46, height: 46, borderWidth: 1, borderColor: open ? t.ink : t.line, backgroundColor: t.soft, alignItems: "center", justifyContent: "center" }}>
+          <T style={{ fontSize: 18 }}>▦</T>
+        </Pressable>
+      </View>
+      {open && (
+        <View style={{ marginTop: 6, borderWidth: 1, borderColor: t.ink, backgroundColor: t.bg, padding: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Btn label="‹" onPress={() => setMon(addMonths(mon, -1))} textStyle={{ fontSize: 20 }} />
+            <T style={{ flex: 1, textAlign: "center", fontSize: 15, fontFamily: FONT.semi }}>{`${first.getFullYear()}년 ${first.getMonth() + 1}월`}</T>
+            <Btn label="›" onPress={() => setMon(addMonths(mon, 1))} textStyle={{ fontSize: 20 }} />
+          </View>
+          <View style={{ flexDirection: "row" }}>
+            {["일", "월", "화", "수", "목", "금", "토"].map((w, i) => (
+              <T key={w} style={{ width: `${100 / 7}%`, textAlign: "center", fontSize: 12, color: i == 0 ? t.red : i == 6 ? t.blue : t.sub, paddingVertical: 4 }}>{w}</T>
+            ))}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            {cells.map((k, i) => {
+              const on = !!k && k == value, wd = i % 7;
+              return (
+                <Pressable key={k || "b" + i} disabled={!k} onPress={() => pick(k)} accessibilityRole="button" accessibilityLabel={k}
+                  style={{ width: `${100 / 7}%`, height: 38, alignItems: "center", justifyContent: "center" }}>
+                  {!!k && (
+                    <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.ink : "transparent", borderWidth: k == now && !on ? 1 : 0, borderColor: t.ink }}>
+                      <T style={{ fontSize: 14, color: on ? t.bg : wd == 0 ? t.red : wd == 6 ? t.blue : t.ink }}>{+k.slice(8)}</T>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: "row", gap: 4, marginTop: 4 }}>
+            <Btn label="오늘" kind="line" onPress={() => pick(now)} textStyle={{ fontSize: 13 }} style={{ minHeight: 34 }} />
+            <Btn label="내일" kind="line" onPress={() => pick(plus(now, 1))} textStyle={{ fontSize: 13 }} style={{ minHeight: 34 }} />
+            <Btn label="다음 주" kind="line" onPress={() => pick(plus(now, 7))} textStyle={{ fontSize: 13 }} style={{ minHeight: 34 }} />
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
 
