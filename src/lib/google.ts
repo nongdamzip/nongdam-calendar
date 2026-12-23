@@ -231,7 +231,13 @@ async function taskLists(): Promise<Cal[]> {
     tasksWhy = "";
     return (r.items || []).map((l: any) => ({ id: GT + l.id, name: l.title, full: "구글 할일 · " + l.title, hol: false, write: true }));
   } catch (e: any) {
-    tasksWhy = e instanceof GErr && e.status == 403 ? "구글 할일(Tasks)을 불러오려면 구글 연결을 끊고 다시 연결해 주세요." : "";
+    // say which: the API not turned on for the app (Google Cloud), or a sign-in without the Tasks permission
+    const m = String(e?.message || "");
+    tasksWhy = !(e instanceof GErr) ? "구글 할일을 불러오지 못했어요."
+      : /has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(m) ? "구글 할일(Tasks) API가 꺼져 있어요. (Google Cloud에서 Tasks API 사용 설정 필요)"
+      : e.status == 403 ? "구글 할일 권한이 없어요. 구글 할일 연결을 끊고 다시 연결해 주세요." + (m ? ` (${m})` : "")
+      : e.code == "net" ? "인터넷 연결을 확인해 주세요."
+      : `구글 할일을 불러오지 못했어요. (${e.status} ${m})`;
     return [];
   }
 }
