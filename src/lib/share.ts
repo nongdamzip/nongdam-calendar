@@ -287,11 +287,13 @@ export async function buildFeed(cals: G.Cal[]): Promise<Feed> {
   const first = today().slice(0, 8) + "01", from = addMonths(first, -1), to = plus(addMonths(first, 3), -1), sv = getSaved();
   let g: FeedItem[] = sv.widgetG.filter((x: FeedItem) => (x.f || x.s) >= from);
   if (G.usable(cals).length) {
-    try {
-      const gl = (await Promise.all(G.usable(cals).map((c) => G.listEvents(c, from, plus(to, 1))))).flat();
+    // each calendar on its own: one that fails (a list not allowed yet, say) does not hold the others back
+    const out = await Promise.allSettled(G.usable(cals).map((c) => G.listEvents(c, from, plus(to, 1))));
+    if (out.some((r) => r.status == "fulfilled")) {
+      const gl = out.flatMap((r) => (r.status == "fulfilled" ? r.value : []));
       g = gl.filter((e) => !e.hol || e.off || e.bday).map(asFeed);
       save({ widgetG: g });
-    } catch {}
+    }
   }
   const items = itemsIn(sv.items, from, to)
     .filter((e) => !(e.todo && e.done && e.s && e.s < today()))
