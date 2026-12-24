@@ -110,10 +110,50 @@ func lineInk(_ x: Item, _ slots: [String: Int]) -> Color {
   return x.tag.isEmpty ? INK : PAL[slot(x.tag, slots)]
 }
 func ord(_ x: Item) -> Int { x.kind == "ann" ? -1 : x.kind == "todo" ? 1 : x.kind == "range" ? 2 : 0 }
+/// as the app's lists: by kind, whole-day events before those with a time, then by time
 func order(_ a: Item, _ b: Item) -> Bool {
   if ord(a) != ord(b) { return ord(a) < ord(b) }
-  if a.timed != b.timed { return !a.timed }
+  if a.kind == "event" && b.kind == "event" && a.timed != b.timed { return !a.timed }
   return (a.st ?? "") < (b.st ?? "")
+}
+func days(_ x: Item) -> Int {
+  guard let a = dayOf(x.start), let b = dayOf(x.end) else { return 0 }
+  return cal.dateComponents([.day], from: a, to: b).day ?? 0
+}
+/// as the app's month (MonthGrid): holidays, then kind, then the earlier start, the longer one, the time
+func gridOrder(_ a: Item, _ b: Item) -> Bool {
+  if (a.h == 1) != (b.h == 1) { return a.h == 1 }
+  if ord(a) != ord(b) { return ord(a) < ord(b) }
+  if a.start != b.start { return a.start < b.start }
+  if a.kind == "event" && b.kind == "event" && a.timed != b.timed { return !a.timed }
+  if days(a) != days(b) { return days(a) > days(b) }
+  return (a.st ?? "") < (b.st ?? "")
+}
+struct Placed { let x: Item; let i: Int; let j: Int }
+/// a week as the app lays it out: each item on the first row free across all its days (a to-do under
+/// what its day has, a range under everything on its days); rows past max are counted, per day, as more
+func layout(_ week: [Day], _ all: [Item], _ max: Int) -> (rows: [[Placed]], more: [Int]) {
+  let a = week[0].key, z = week[6].key
+  var occ: [[Bool]] = [], more = Array(repeating: 0, count: 7), rows: [[Placed]] = []
+  for x in all.filter({ !$0.start.isEmpty && $0.start <= z && $0.end >= a }).sorted(by: gridOrder) {
+    let i = week.firstIndex { $0.key >= x.start } ?? 0, j = week.lastIndex { $0.key <= x.end } ?? 6
+    func below(_ p: Int, _ q: Int) -> Int {
+      var m = 0
+      for (r, o) in occ.enumerated() where o[p...q].contains(true) { m = r + 1 }
+      return m
+    }
+    var r = x.kind == "range" ? below(i, j) : x.kind == "todo" ? below(i, i) : 0
+    while true {
+      if r >= occ.count { occ.append(Array(repeating: false, count: 7)) }
+      if !occ[r][i...j].contains(true) { break }
+      r += 1
+    }
+    for k in i...j { occ[r][k] = true }
+    if r >= max { for k in i...j { more[k] += 1 }; continue }
+    while rows.count <= r { rows.append([]) }
+    rows[r].append(Placed(x: x, i: i, j: j))
+  }
+  return (rows, more)
 }
 
 // ---- what the buttons do: they run in the widget, and WidgetKit draws it again after ----
@@ -188,7 +228,7 @@ func monthOf(_ d: Date) -> [[Day]] {
 
 struct MonthView: View {
   let e: Entry
-  let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 15, RH: CGFloat = 15, MH: CGFloat = 12, RL: CGFloat = 16, wdH: CGFloat = 16
+  let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 15, RH: CGFloat = 15, MH: CGFloat = 12, wdH: CGFloat = 16
   var body: some View {
     GeometryReader { g in month(g.size) }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
   }
@@ -199,8 +239,7 @@ struct MonthView: View {
     let w0 = floor(W / K), h0 = floor(H / K), cw = floor(w0 / 7)
     let wh = floor((h0 - wdH - 2 - CGFloat(weeks.count) * 0.5) / CGFloat(weeks.count))
     // a done to-do stays, ticked, as in the app
-    let all = (e.feed?.items ?? []).filter { (!$0.done || $0.kind == "todo") && !$0.name.isEmpty }.sorted(by: order)
-    let maxL = max(0, Int((wh - 0.5 - DH - 2 - RH - 1 - MH - 1) / RL))
+    let all = (e.feed?.items ?? []).filter { (!$0.done || $0.kind == "todo") && !$0.name.isEmpty }
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Button(intent: MonthStep(by: 0)) {
@@ -221,14 +260,8 @@ struct MonthView: View {
           }
         }
         ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-          let lanes = Array(lanesOf(week, all).prefix(min(3, maxL)))
           Rectangle().fill(MUTED).frame(width: cw * 7, height: 0.5)
-          HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(week.enumerated()), id: \.offset) { _, day in
-              cell(day, all, lanes, slots, today, cw, wh - 0.5 - CGFloat(lanes.count) * RL)
-            }
-          }
-          ForEach(Array(lanes.enumerated()), id: \.offset) { _, lane in laneRow(week, lane, slots, cw) }
+          weekView(week, all, slots, today, cw, wh - 0.5)
         }
       }
       .frame(width: cw * 7, height: h0, alignment: .topLeading)
@@ -236,81 +269,82 @@ struct MonthView: View {
       .frame(width: W, height: H, alignment: .topLeading)
     }
   }
-  /// ranges: under the days, one lane each
-  func lanesOf(_ week: [Day], _ all: [Item]) -> [[Item]] {
-    let a = week[0].key, z = week[6].key
-    var ls: [[Item]] = []
-    for x in all.filter({ $0.kind == "range" && $0.start <= z && $0.end >= a }).sorted(by: { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }) {
-      if let i = ls.firstIndex(where: { $0.allSatisfy { $0.end < x.start || $0.start > x.end } }) { ls[i].append(x) } else { ls.append([x]) }
-    }
-    return ls
-  }
-  /// the name where it starts, a line on, an arrow where it ends
-  func laneRow(_ week: [Day], _ lane: [Item], _ slots: [String: Int], _ cw: CGFloat) -> some View {
-    let a = week[0].key, z = week[6].key
-    var at = 0
-    let parts: [(Item, Int, Int, Int)] = lane.sorted { $0.start < $1.start }.map { x in
-      let from = week.firstIndex { $0.key >= x.start } ?? 0, to = week.lastIndex { $0.key <= x.end } ?? 6
-      defer { at = to + 1 }
-      return (x, from - at, from, to)
-    }
-    return HStack(spacing: 0) {
-      ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
-        let (x, gap, from, to) = p, span = CGFloat(to - from + 1), c = lineInk(x, slots), pad = CGFloat(gap) * cw
-        HStack(spacing: 3) {
-          if x.start >= a {
-            named(x).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1).layoutPriority(1)
-          }
-          if x.end <= z {
-            ZStack(alignment: .trailing) {
-              Rectangle().fill(c).frame(height: 1.5)
-              Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 6, y: 4.5)); p.addLine(to: CGPoint(x: 0, y: 9)) }
-                .stroke(c, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).frame(width: 6, height: 9)
-            }.frame(minWidth: 12).frame(height: 10)
-          } else {
-            Rectangle().fill(c).frame(minWidth: 12).frame(height: 1.5)
+  func weekView(_ week: [Day], _ all: [Item], _ slots: [String: Int], _ today: String, _ cw: CGFloat, _ wh: CGFloat) -> some View {
+    let fit = max(0, Int((wh - DH - 2) / (RH + 1))), fitMore = max(0, Int((wh - DH - 2 - MH) / (RH + 1)))
+    let first = layout(week, all, fit)
+    let L = first.more.contains(where: { $0 > 0 }) ? layout(week, all, fitMore) : first
+    let more = L.more.contains(where: { $0 > 0 })
+    return VStack(alignment: .leading, spacing: 1) {
+      HStack(spacing: 0) {
+        ForEach(Array(week.enumerated()), id: \.offset) { _, day in number(day, all, today).frame(width: cw, height: DH, alignment: .leading) }
+      }
+      ForEach(Array(L.rows.enumerated()), id: \.offset) { _, row in rowView(row, week, slots, cw) }
+      if more {
+        HStack(spacing: 0) {
+          ForEach(0..<7, id: \.self) { i in
+            Text(L.more[i] > 0 ? "…" : " ").font(.system(size: E)).foregroundColor(GRAY).frame(width: cw, height: MH, alignment: .trailing)
           }
         }
-        .padding(.leading, pad + 2).padding(.trailing, 2)
-        .frame(width: pad + span * cw)
       }
       Spacer(minLength: 0)
-    }.frame(width: cw * 7, height: RL, alignment: .leading)
+    }.frame(width: cw * 7, height: wh, alignment: .topLeading).clipped()
   }
-  func cell(_ day: Day, _ all: [Item], _ lanes: [[Item]], _ slots: [String: Int], _ today: String, _ cw: CGFloat, _ ch: CGFloat) -> some View {
-    // as many lines as fit; room for "…" only when something is left out
-    let room = ch - DH - 2
-    let fit = max(0, Int(room / (RH + 1)))
-    let on = all.filter { $0.kind != "range" && $0.on(day.key) }
-    let laid = Set(lanes.flatMap { $0 }.map { $0.start + $0.end + $0.name })
-    let extra = all.filter { $0.kind == "range" && $0.on(day.key) && !laid.contains($0.start + $0.end + $0.name) }.count
-    let more = on.count > fit || extra > 0
-    let n = min(more ? max(0, Int((room - MH) / (RH + 1))) : fit, on.count)
-    let red = day.wd == 0 || on.contains { $0.h == 1 && !$0.isBday }
+  @ViewBuilder func number(_ day: Day, _ all: [Item], _ today: String) -> some View {
+    let red = day.wd == 0 || all.contains { $0.on(day.key) && $0.h == 1 && !$0.isBday }
     let num = String(format: "%02d", day.n)
-    return VStack(alignment: .leading, spacing: 1) {
-      if day.key == today {
-        ZStack {
-          Circle().fill(SUN).frame(width: 18, height: 18)
-          Text(num).font(.system(size: E, weight: .bold, design: .monospaced)).foregroundColor(Color(uiColor: ui("#1D1D1B")))
-        }.frame(width: 22, height: DH)
-      } else {
-        Text(num).font(.system(size: E, design: .monospaced)).foregroundColor(!day.inMonth ? MUTED : red ? RED : INK).frame(width: 24, height: DH)
-      }
-      ForEach(Array(on.prefix(n).enumerated()), id: \.offset) { _, x in line(x, slots, cw) }
-      Spacer(minLength: 0)
-      if more { Text("…").font(.system(size: E)).foregroundColor(GRAY).frame(width: cw, height: MH, alignment: .trailing) }
-    }.frame(width: cw, height: ch, alignment: .topLeading)
+    if day.key == today {
+      ZStack {
+        Circle().fill(SUN).frame(width: 18, height: 18)
+        Text(num).font(.system(size: E, weight: .bold, design: .monospaced)).foregroundColor(Color(uiColor: ui("#1D1D1B")))
+      }.frame(width: 22, height: DH)
+    } else {
+      Text(num).font(.system(size: E, design: .monospaced)).foregroundColor(!day.inMonth ? MUTED : red ? RED : INK).frame(width: 24, height: DH)
+    }
   }
-  /// as in the app, the name runs on to the cell's edge: as many letters as the band holds, with no "…"
-  func line(_ x: Item, _ slots: [String: Int], _ cw: CGFloat) -> some View {
-    let o = look(x, slots), mark = x.kind == "todo" ? (ticked(x) ? "☑ " : "☐ ") : x.kind == "event" && x.timed ? "· " : ""
-    return named(x, mark).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
-      .padding(.leading, 2)
-      // a hair of the widget's own background between one day and the next, so blocks side by side stay apart
-      .frame(width: cw - 1.5, height: RH, alignment: .leading)
-      .background(o.bg ?? Color.clear).clipped()
-      .frame(width: cw, alignment: .leading)
+  /// one row of a week: each item across the days it covers, with empty room between
+  func rowView(_ row: [Placed], _ week: [Day], _ slots: [String: Int], _ cw: CGFloat) -> some View {
+    var at = 0
+    let parts: [(Placed, Int)] = row.sorted { $0.i < $1.i }.map { p in
+      defer { at = p.j + 1 }
+      return (p, p.i - at)
+    }
+    return HStack(spacing: 0) {
+      ForEach(Array(parts.enumerated()), id: \.offset) { _, q in
+        Color.clear.frame(width: CGFloat(q.1) * cw, height: RH)
+        piece(q.0.x, week, slots, CGFloat(q.0.j - q.0.i + 1) * cw)
+      }
+      Spacer(minLength: 0)
+    }.frame(width: cw * 7, height: RH, alignment: .leading)
+  }
+  /// an item across its days: an event's band, a to-do with its box, or a range's line (its name, an arrow where it ends)
+  @ViewBuilder func piece(_ x: Item, _ week: [Day], _ slots: [String: Int], _ w: CGFloat) -> some View {
+    if x.kind == "range" {
+      let c = lineInk(x, slots), from = x.start < week[0].key, to = x.end > week[6].key
+      HStack(spacing: 3) {
+        if from { Rectangle().fill(c).frame(width: 5, height: 1.5) }
+        named(x).font(.system(size: E, weight: .medium)).foregroundColor(c).lineLimit(1).layoutPriority(1)
+        if to {
+          Rectangle().fill(c).frame(minWidth: 8).frame(height: 1.5)
+        } else {
+          ZStack(alignment: .trailing) {
+            Rectangle().fill(c).frame(height: 1.5)
+            Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 6, y: 4.5)); p.addLine(to: CGPoint(x: 0, y: 9)) }
+              .stroke(c, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).frame(width: 6, height: 9)
+          }.frame(minWidth: 12).frame(height: 10)
+        }
+      }
+      .padding(.leading, from ? 0 : 2).padding(.trailing, to ? 0 : 2)
+      .frame(width: w, height: RH, alignment: .leading).clipped()
+    } else {
+      let o = look(x, slots), mark = x.kind == "todo" ? (ticked(x) ? "☑ " : "☐ ") : x.kind == "event" && x.timed ? "· " : ""
+      // as in the app, the name runs on to the band's edge: as many letters as it holds, with no "…"
+      named(x, mark).font(.system(size: E, weight: .medium)).foregroundColor(o.fg).lineLimit(1).fixedSize()
+        .padding(.leading, 2)
+        // a hair of the widget's own background before the next day, so blocks side by side stay apart
+        .frame(width: w - 1.5, height: RH, alignment: .leading)
+        .background(o.bg ?? Color.clear).clipped()
+        .frame(width: w, alignment: .leading)
+    }
   }
 }
 

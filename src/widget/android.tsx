@@ -67,7 +67,12 @@ function lineInk(x: Item, slots: Record<string, number>, T: Theme): Hex {
   return tag(x) ? T.PAL[slot(tag(x), slots)] : T.INK;
 }
 const ord = (x: Item) => (kind(x) == "ann" ? -1 : kind(x) == "todo" ? 1 : kind(x) == "range" ? 2 : 0);
-const order = (a: Item, b: Item) => ord(a) - ord(b) || (timed(a) == timed(b) ? (a.st || "").localeCompare(b.st || "") : timed(a) ? 1 : -1);
+// as the app's lists: by kind, whole-day events before those with a time, then by time
+const late = (a: Item, b: Item) => (kind(a) == "event" && kind(b) == "event" ? +timed(a) - +timed(b) : 0);
+const order = (a: Item, b: Item) => ord(a) - ord(b) || late(a, b) || (a.st || "").localeCompare(b.st || "");
+const days = (x: Item) => Math.round((+new Date(end(x)) - +new Date(start(x))) / 864e5);
+// as the app's month (MonthGrid): holidays, then kind, then the earlier start, the longer one, the time
+const gridOrder = (a: Item, b: Item) => (b.h ? 1 : 0) - (a.h ? 1 : 0) || ord(a) - ord(b) || start(a).localeCompare(start(b)) || late(a, b) || days(b) - days(a) || (a.st || "").localeCompare(b.st || "");
 
 // ---- what is kept: the feed, the ticks made here, the month shown ----
 const get = (k: string) => AsyncStorage.getItem(WKEY + k);
@@ -252,14 +257,30 @@ function monthOf(y: number, m: number): Day[][] {
       return { key: key(x), n: x.getDate(), inMonth: x.getMonth() == m, wd: i };
     }));
 }
+type Placed = { x: Item; i: number; j: number };
+/** a week as the app lays it out: each item on the first row free across all its days (a to-do under
+ *  what its day has, a range under everything on its days); rows past max are counted, per day, as more */
+function layout(week: Day[], all: Item[], max: number) {
+  const a = week[0].key, z = week[6].key, occ: boolean[][] = [], more = Array(7).fill(0), rows: Placed[][] = [];
+  for (const x of all.filter((x) => start(x) && start(x) <= z && end(x) >= a).sort(gridOrder)) {
+    const i = Math.max(0, week.findIndex((d) => d.key >= start(x))), j = week.map((d) => d.key <= end(x)).lastIndexOf(true);
+    const below = (p: number, q: number) => occ.reduce((m, o, r) => (o.slice(p, q + 1).some(Boolean) ? r + 1 : m), 0);
+    let r = kind(x) == "range" ? below(i, j) : kind(x) == "todo" ? below(i, i) : 0;
+    while ((occ[r] ||= Array(7).fill(false)).slice(i, j + 1).some(Boolean)) r++;
+    for (let k = i; k <= j; k++) occ[r][k] = true;
+    if (r >= max) { for (let k = i; k <= j; k++) more[k]++; continue; }
+    (rows[r] ||= []).push({ x, i, j });
+  }
+  return { rows: Array.from(rows, (r) => r || []), more };
+}
 function MonthView({ st, now, T, info }: { st: State; now: Date; T: Theme; info: WidgetInfo }) {
   const shown = new Date(now.getFullYear(), now.getMonth() + st.view, 1), today = key(now), slots = st.feed?.slots ?? {};
   const weeks = monthOf(shown.getFullYear(), shown.getMonth());
-  const all = (st.feed?.items ?? []).filter((x) => (!done(x) || kind(x) == "todo") && nm(x)).sort(order);
-  const headH = 36, wdH = 16, DH = 15, RH = 14;
+  const all = (st.feed?.items ?? []).filter((x) => (!done(x) || kind(x) == "todo") && nm(x));
+  const headH = 36, wdH = 16, DH = 15, RH = 14, MH = 12;
   const W = info.width - 24, cw = Math.floor(W / 7);
   const wh = Math.floor((info.height - 18 - headH - wdH) / weeks.length) - 1;
-  const fit = Math.max(0, Math.floor((wh - DH - 2) / (RH + 1)));
+  const fit = Math.max(0, Math.floor((wh - DH - 2) / (RH + 1))), fitMore = Math.max(0, Math.floor((wh - DH - 2 - MH) / (RH + 1)));
   return (
     <FlexWidget clickAction="OPEN_APP" style={{ width: "match_parent", height: "match_parent", backgroundColor: T.BG, borderRadius: 22, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, flexDirection: "column" }}>
       <FlexWidget style={{ flexDirection: "row", alignItems: "center", height: headH, width: "match_parent" }}>
@@ -275,52 +296,67 @@ function MonthView({ st, now, T, info }: { st: State; now: Date; T: Theme; info:
       <FlexWidget style={{ flexDirection: "row", height: wdH, width: "match_parent" }}>
         {WD.map((w, i) => <Txt key={i} text={w} color={i == 0 ? T.RED : T.GRAY} w={cw} />)}
       </FlexWidget>
-      {weeks.map((week, wi) => (
-        <FlexWidget key={wi} style={{ flexDirection: "column", width: "match_parent", height: wh + 1 }}>
-          <FlexWidget style={{ height: 0.5, width: cw * 7, backgroundColor: T.MUTED }} />
-          <FlexWidget style={{ flexDirection: "row", height: wh }}>
-            {week.map((day, di) => {
-              // ranges first, so a range keeps its line from one day to the next
-              const items = all.filter((x) => on(x, day.key)).sort((a, b) => +(kind(b) == "range") - +(kind(a) == "range"));
-              const more = items.length > fit, n = Math.min(more ? Math.max(0, fit - 1) : fit, items.length);
-              const red = day.wd == 0 || items.some((x) => x.h == 1 && !bday(x));
-              const num = p2(day.n);
-              return (
-                <FlexWidget key={di} style={{ flexDirection: "column", width: cw, height: wh, overflow: "hidden" }}>
-                  {day.key == today ? (
-                    <FlexWidget style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: SUN, justifyContent: "center", alignItems: "center", marginLeft: 1 }}>
-                      <Txt text={num} size={10} color="#1D1D1B" bold mono />
-                    </FlexWidget>
-                  ) : (
-                    <FlexWidget style={{ height: DH, paddingLeft: 2 }}><Txt text={num} size={10} color={!day.inMonth ? T.MUTED : red ? T.RED : T.INK} mono /></FlexWidget>
-                  )}
-                  {items.slice(0, n).map((x, i) => cell(x, day, week, st, slots, T, cw, RH, i))}
-                  {more && <Txt text="…" color={T.GRAY} w={cw - 2} align="right" h={RH} />}
-                </FlexWidget>
-              );
-            })}
+      {weeks.map((week, wi) => {
+        let L = layout(week, all, fit);
+        if (L.more.some(Boolean)) L = layout(week, all, fitMore);
+        return (
+          <FlexWidget key={wi} style={{ flexDirection: "column", width: "match_parent", height: wh + 1, overflow: "hidden" }}>
+            <FlexWidget style={{ height: 0.5, width: cw * 7, backgroundColor: T.MUTED }} />
+            <FlexWidget style={{ flexDirection: "row", height: DH + 1 }}>
+              {week.map((day, di) => {
+                const red = day.wd == 0 || all.some((x) => on(x, day.key) && x.h == 1 && !bday(x)), num = p2(day.n);
+                return (
+                  <FlexWidget key={di} style={{ width: cw, height: DH + 1 }}>
+                    {day.key == today ? (
+                      <FlexWidget style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: SUN, justifyContent: "center", alignItems: "center", marginLeft: 1 }}>
+                        <Txt text={num} size={10} color="#1D1D1B" bold mono />
+                      </FlexWidget>
+                    ) : (
+                      <FlexWidget style={{ height: DH, paddingLeft: 2 }}><Txt text={num} size={10} color={!day.inMonth ? T.MUTED : red ? T.RED : T.INK} mono /></FlexWidget>
+                    )}
+                  </FlexWidget>
+                );
+              })}
+            </FlexWidget>
+            {L.rows.map((row, ri) => rowOf(row, week, st, slots, T, cw, RH, ri))}
+            {L.more.some(Boolean) && (
+              <FlexWidget style={{ flexDirection: "row", height: MH }}>
+                {L.more.map((n, i) => <Txt key={i} text={n ? "…" : " "} color={T.GRAY} w={cw - 2} align="right" h={MH} />)}
+              </FlexWidget>
+            )}
           </FlexWidget>
-        </FlexWidget>
-      ))}
+        );
+      })}
     </FlexWidget>
   );
 }
-/** one line of a day: an event's band, a to-do with its box, or a piece of a range (its name where it starts, an arrow where it ends) */
-function cell(x: Item, day: Day, week: Day[], st: State, slots: Record<string, number>, T: Theme, cw: number, RH: number, i: number) {
+/** one row of a week: each item across the days it covers, with empty room between */
+function rowOf(row: Placed[], week: Day[], st: State, slots: Record<string, number>, T: Theme, cw: number, RH: number, ri: number) {
+  let at = 0;
+  const parts = [...row].sort((p, q) => p.i - q.i).flatMap((p, k) => {
+    const gap = p.i - at;
+    at = p.j + 1;
+    return [...(gap ? [<FlexWidget key={"g" + k} style={{ width: gap * cw, height: RH }} />] : []), piece(p, week, st, slots, T, (p.j - p.i + 1) * cw, RH, k)];
+  });
+  return <FlexWidget key={ri} style={{ flexDirection: "row", height: RH, marginTop: 1 }}>{parts}</FlexWidget>;
+}
+/** an item across its days: an event's band, a to-do with its box, or a range's line (its name, an arrow where it ends) */
+function piece({ x }: Placed, week: Day[], st: State, slots: Record<string, number>, T: Theme, w: number, RH: number, k: number) {
   if (kind(x) == "range") {
-    const c = lineInk(x, slots, T), first = start(x) == day.key || day.wd == 0, last = end(x) == day.key;
+    const c = lineInk(x, slots, T), from = start(x) < week[0].key, to = end(x) > week[6].key;
     return (
-      <FlexWidget key={i} style={{ flexDirection: "row", alignItems: "center", width: cw, height: RH, marginTop: 1 }}>
-        {first && <Txt text={name(x)} color={c} bold="medium" />}
-        {!first && <FlexWidget style={{ flex: 1, height: 1.5, backgroundColor: c }} />}
-        {last && <TextWidget text="›" style={{ fontSize: 12, color: c }} />}
+      <FlexWidget key={k} style={{ flexDirection: "row", alignItems: "center", width: w, height: RH, paddingLeft: from ? 0 : 2, paddingRight: to ? 0 : 2, overflow: "hidden" }}>
+        {from && <FlexWidget style={{ width: 5, height: 1.5, backgroundColor: c, marginRight: 3 }} />}
+        <Txt text={name(x)} color={c} bold="medium" />
+        <FlexWidget style={{ flex: 1, height: 1.5, backgroundColor: c, marginLeft: 3 }} />
+        {!to && <TextWidget text="›" style={{ fontSize: 12, color: c }} />}
       </FlexWidget>
     );
   }
   const o = look(x, slots, T), mark = kind(x) == "todo" ? (ticked(x, st) ? "☑ " : "☐ ") : kind(x) == "event" && timed(x) ? "· " : "";
   return (
-    <FlexWidget key={i} style={{ width: cw, height: RH, marginTop: 1, flexDirection: "row" }}>
-      <FlexWidget style={{ width: cw - 1.5, height: RH, paddingLeft: 2, overflow: "hidden", ...(o.bg ? { backgroundColor: o.bg } : {}) }}>
+    <FlexWidget key={k} style={{ width: w, height: RH, flexDirection: "row" }}>
+      <FlexWidget style={{ width: w - 1.5, height: RH, paddingLeft: 2, overflow: "hidden", ...(o.bg ? { backgroundColor: o.bg } : {}) }}>
         <Txt text={mark + name(x)} color={o.fg} bold="medium" />
       </FlexWidget>
     </FlexWidget>

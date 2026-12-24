@@ -141,5 +141,5 @@ export const annDay = (e: Entry) => (e.ann?.lunar ? `음력 ${e.ann.leap ? "윤"
 
 /** order of kinds in a day: anniversaries, events, to-dos, and ranges always last */
 export const ORD: Record<Kind, number> = { ann: -1, event: 0, todo: 1, range: 2 };
-/** events with a time come first, whole-day ones after them */
-export const late = (p: Entry, q: Entry) => (p.kind == "event" && q.kind == "event" ? +p.all - +q.all : 0);
+/** whole-day events come first, those with a time after them */
+export const late = (p: Entry, q: Entry) => (p.kind == "event" && q.kind == "event" ? +q.all - +p.all : 0);
