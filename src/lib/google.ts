@@ -1,5 +1,6 @@
 import * as IOS from "./ios";
 import * as AuthSession from "expo-auth-session";
+import * as N from "./gnative";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { hm, key, plus } from "./date";
@@ -13,7 +14,7 @@ export const CLIENT = {
   web: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "",
 };
 export const clientId = () => (Platform.OS == "ios" ? CLIENT.ios : Platform.OS == "android" ? CLIENT.android : CLIENT.web);
-export const googleReady = () => !!clientId();
+export const googleReady = () => !!clientId() || (Platform.OS == "android" && N.native && !!CLIENT.web);
 // a small web app (Google Apps Script, see firebase/google-proxy.gs) that holds the web client's secret:
 // with it the web gets a refresh token too, so it stays signed in (without, Google's web sign-in lasts an hour)
 const PROXY = process.env.EXPO_PUBLIC_GOOGLE_PROXY || "";
@@ -48,11 +49,19 @@ export async function setToken(r: AuthSession.TokenResponse, email?: string) {
   tok = { access: r.accessToken, refresh: r.refreshToken || tok?.refresh || "", exp: Date.now() + (r.expiresIn || 3600) * 1000 - 60000, email, c: r.refreshToken ? kind() : tok?.c || kind() };
   await kv.set(TK, JSON.stringify(tok));
 }
+/** Android: Google's own account sheet (gnative.android.ts); Play services keeps the sign-in, not a refresh token */
+export const nativeReady = () => N.native && !!CLIENT.web;
+export async function nativeSignIn() {
+  const r = await N.nativeSignIn(scopes(), CLIENT.web);
+  tok = { access: r.access, refresh: "", exp: Date.now() + 50 * 60000, email: r.email, c: "native" };
+  await kv.set(TK, JSON.stringify(tok));
+  return r.email;
+}
 /** the long-lived sign-in, to keep in the account (null: none) */
 export const grant = () => (tok?.refresh ? { rt: tok.refresh, c: tok.c || kind() } : null);
 /** take on the sign-in that another device of the account made: no trip to Google */
 export function adopt(g: { email: string; rt?: string; c?: string }) {
-  if (tok?.access && Date.now() < tok.exp) return false;
+  if ((tok?.access && Date.now() < tok.exp) || tok?.c == "native") return false;
   if (!g.rt || !g.email || (g.c == "web" && !PROXY) || (tok?.refresh == g.rt)) return false;
   tok = { access: "", refresh: g.rt, exp: 0, email: g.email, c: g.c || "web" };
   kv.set(TK, JSON.stringify(tok));
@@ -83,6 +92,7 @@ export async function signOut() {
   tok = null;
   await kv.del(TK);
   // taking back the refresh token ends the sign-in on every device of the account
+  if (t?.c == "native") return void N.nativeSignOut();
   if (t?.refresh || t?.access) AuthSession.revokeAsync({ token: t.refresh || t.access, clientId: clientId() }, discovery).catch(() => {});
 }
 export const signedIn = () => !!tok;
@@ -90,7 +100,7 @@ export const signedIn = () => !!tok;
 export const ready = () => !!tok || IOS.isOn() || IOS.isRemOn();
 /** the calendars that can be read now: Google's while signed in, the iPhone's while connected */
 export const usable = (cs: Cal[]) => cs.filter((c) => (IOS.isRem(c.id) ? IOS.isRemOn() : IOS.isIos(c.id) ? IOS.isOn() : !!tok));
-export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh;
+export const expired = () => !!tok && Date.now() >= tok.exp && !tok.refresh && tok.c != "native";
 
 // ---- on the web (an iPhone home-screen app) sign-in goes to Google and comes back, no pop-up ----
 const here = () => location.origin + location.pathname.replace(/\/?$/, "/");
@@ -160,6 +170,20 @@ let renewing: Promise<any> | null = null;
 async function access() {
   if (!tok) throw new GErr("auth");
   if (Date.now() < tok.exp) return tok.access;
+  if (tok.c == "native") {
+    const t = tok;
+    try {
+      renewing ??= N.nativeToken(t.access).finally(() => (renewing = null));
+      const at = await renewing;
+      if (tok != t) return tok!.access;
+      tok = { ...t, access: at, exp: Date.now() + 50 * 60000 };
+      await kv.set(TK, JSON.stringify(tok));
+      return at;
+    } catch (e: any) {
+      if (e?.gone && tok == t) { tok = null; await kv.del(TK); dead(); }
+      throw new GErr(e?.gone ? "auth" : "net");
+    }
+  }
   if (!tok.refresh) throw new GErr("auth");
   const t = tok;
   // one renewal at a time: the calendars load side by side

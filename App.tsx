@@ -161,7 +161,19 @@ function Home() {
     await flush();
     setExt({ open: false, msg: "" });
     if (Platform.OS == "web") return G.webSignIn(false, signed ? G.account() : "");
+    if (G.nativeReady()) return gNative();
     setGAsk(true); // the request is made again with the new permissions: prompt once it is ready
+  };
+  // Android: Google's own account sheet (Google no longer lets a new Android client come back from the browser)
+  const gNative = async () => {
+    try {
+      const email = await G.nativeSignIn();
+      setGoogle(email); // a sign-in made on another device (its refresh token) is kept in the account
+      setSigned(true);
+      boot();
+    } catch (e: any) {
+      if (e?.message != "cancelled") setMsg("구글에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
   };
   const gOff = async (w: "cal" | "tasks") => {
     const n = { ...getSaved().gParts, [w]: false };
@@ -753,8 +765,8 @@ function Home() {
         {!signed && !G.googleReady() && <Note t={t}>지금은 구글 캘린더를 연결할 수 없어요.</Note>}
         {!!msg && <Note t={t} retry={boot}>{msg}</Note>}
         {/* the account has a Google calendar, connected on another device: one tap connects it here too */}
-        {!!acct.me && !signed && !!saved.google.email && G.googleReady() && (Platform.OS == "web" || !!req) && (
-          <Pressable onPress={() => (Platform.OS == "web" ? G.webSignIn(false, saved.google.email) : prompt())} accessibilityRole="button">
+        {!!acct.me && !signed && !!saved.google.email && G.googleReady() && (Platform.OS == "web" || G.nativeReady() || !!req) && (
+          <Pressable onPress={() => (Platform.OS == "web" ? G.webSignIn(false, saved.google.email) : G.nativeReady() ? gNative() : prompt())} accessibilityRole="button">
             <Note t={t}>{`다른 기기에서 연결한 구글 캘린더(${saved.google.email}) 이 기기에서도 연결하기 →`}</Note>
           </Pressable>
         )}
