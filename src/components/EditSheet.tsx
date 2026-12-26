@@ -10,7 +10,7 @@ import { Cal, isTaskList, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
 import { getSaved, newRun, nextSlot, save, useSaved } from "../lib/store";
-import { FONT, SW, isDarkHex, useTheme } from "../lib/theme";
+import { FONT, HEX, SW, isDarkHex, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Btn, Field, Label, Seg, T, When } from "./ui";
 
@@ -57,6 +57,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [adding, setAdding] = useState(false);
   // the color and calendar pills under the title open their pickers in place
   const [pop, setPop] = useState<"" | "color" | "cal">("");
+  const [tone, setTone] = useState("base"), [hexIn, setHexIn] = useState("");
   // project tags are not listed (a client may be watching): typing shows the ones that match
   const [tagTyped, setTagTyped] = useState(false);
   // "+ 새 색으로": the same project name starts again as a new project from this day
@@ -300,13 +301,28 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                 </View>
               )}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                <Pill label="색" on={pop == "color"} onPress={() => setPop(pop == "color" ? "" : "color")} fill={col || tagBack} />
+                <Pill label="색" on={pop == "color"} onPress={() => { setPop(pop == "color" ? "" : "color"); setTone(toneOf(col)); setHexIn(col); }} fill={col || tagBack} />
                 {calOk && <Pill label={calName || "캘린더"} on={pop == "cal"} onPress={() => setPop(pop == "cal" ? "" : "cal")} />}
               </View>
               {pop == "color" && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-                  <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: tagBack }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>
-                  {SW.map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  {/* colours by tone, as tabs; the first are Google's own (shown the same in Google Calendar) */}
+                  <Seg wrap items={TONES.map(([k, l]) => [k, l] as [string, string])} on={(k) => k == tone} pick={(k) => { setTone(k); if (k == "code") setHexIn(col); }} />
+                  {tone == "code" ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <View style={{ width: 44, height: 44, backgroundColor: HEX.test(hexIn) ? hexIn : "transparent", borderWidth: 1, borderColor: t.line }} />
+                      <View style={{ flex: 1 }}>
+                        <Field onFocus={reveal} value={hexIn} placeholder="#5145a3" accessibilityLabel="색 코드" autoCapitalize="none" autoCorrect={false} maxLength={7}
+                          onChangeText={(v) => { const h = (v.startsWith("#") ? v : "#" + v).toLowerCase(); setHexIn(v ? h : ""); if (HEX.test(h)) setCol(h); }} />
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                      {tone == "base" && <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: tagBack }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>}
+                      {(PALS[tone] || SW).map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
+                    </View>
+                  )}
+                  {tone != "base" && !local(cal) && <T style={{ fontSize: 13, color: t.sub }}>이 앱에서는 고른 색 그대로, 구글·휴대폰 캘린더 앱에서는 가장 비슷한 색으로 보여요.</T>}
                 </View>
               )}
               {pop == "cal" && calOk && (
@@ -502,6 +518,17 @@ function openMap(q: string) {
   Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
+/** the colours by tone: Google Calendar's own first (Google shows them the same), then pastel, vivid, muted and greys; or any colour as a code */
+const TONES: [string, string][] = [["base", "기본"], ["pastel", "파스텔"], ["vivid", "선명"], ["muted", "차분"], ["grey", "무채색"], ["code", "직접"]];
+const PALS: Record<string, string[]> = {
+  base: SW,
+  pastel: ["#f4b6b6", "#f7c9a9", "#f9e3a3", "#e6efa8", "#c3e6b0", "#ade3d2", "#a9dcea", "#b4cdf2", "#c3bdf0", "#dab8ee", "#f1b8dc", "#e9d4c3"],
+  vivid: ["#e53935", "#ff6a1a", "#ffa000", "#fdd835", "#7cb342", "#2e9e5b", "#00a6a6", "#0a8fd8", "#1e63d6", "#5e35b1", "#9c27b0", "#d81b60"],
+  muted: ["#9c4a3f", "#b0703c", "#a8893a", "#7d8a46", "#4f7a55", "#3f7a78", "#46708f", "#4a5a8c", "#5e4f87", "#7a4d7c", "#8f4a63", "#6b5a4a"],
+  grey: ["#f2f1ec", "#e0ded7", "#c9c7bf", "#b0aea6", "#96948c", "#7c7a73", "#63615b", "#4b4a45", "#36352f", "#26251f", "#1a1a17", "#000000"],
+};
+/** the tab a colour is found in ("code" for one typed) */
+const toneOf = (h: string) => (!h ? "base" : Object.keys(PALS).find((k) => PALS[k].includes(h)) || "code");
 function Pill({ label, on, onPress, fill }: { label: string; on: boolean; onPress: () => void; fill?: string }) {
   const t = useTheme();
   // the label in white on a dark colour, in near black on a light one (a colour picked keeps it readable in either theme)

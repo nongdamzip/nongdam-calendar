@@ -24,8 +24,10 @@ export const FONT = { thin: "InterTight_300Light", reg: "InterTight_400Regular",
 
 // Google Calendar has 11 event colours: our swatches map one to one, any other colour goes to the nearest
 const GC: Record<string, [number, number]> = { 1: [231, 0.64], 2: [151, 0.46], 3: [291, 0.4], 4: [5, 0.68], 5: [44, 0.56], 6: [14, 0.54], 7: [199, 0.45], 9: [231, 0.48], 10: [153, 0.27], 11: [0, 0.42] };
-export const FROMG: Record<string, string> = { 1: "#b9b1e4", 6: "#f59a87", 2: "#cad573", 4: "#e2b0c2", 7: "#a5bcec", 5: "#eedf82", 10: "#8fa57a", 3: "#c39ad4", 9: "#6473b8", 11: "#c94a36", 8: "#22273a" };
-export const SW = [1, 6, 2, 4, 7, 5, 10, 3, 9, 11, 8].map((k) => FROMG[k]);
+// Google Calendar's own event colours (colorId 1–11), as Google shows them
+export const FROMG: Record<string, string> = { 1: "#7986cb", 2: "#33b679", 3: "#8e24aa", 4: "#e67c73", 5: "#f6bf26", 6: "#f4511e", 7: "#039be5", 8: "#616161", 9: "#3f51b5", 10: "#0b8043", 11: "#d50000" };
+// in the order of Google's own picker: tomato, flamingo, tangerine, banana, sage, basil, peacock, blueberry, lavender, grape, graphite
+export const SW = [11, 4, 6, 5, 2, 10, 7, 9, 1, 3, 8].map((k) => FROMG[k]);
 const SAME = Object.fromEntries(Object.entries(FROMG).map(([k, h]) => [h, k]));
 export const HEX = /^#[0-9a-f]{6}$/i;
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
