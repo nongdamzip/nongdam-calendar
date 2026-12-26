@@ -306,7 +306,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
               </View>
               {pop == "color" && (
                 <View style={{ marginTop: 10, gap: 8 }}>
-                  {/* colours by tone, as tabs; the first are Google's own (shown the same in Google Calendar) */}
+                  {/* colours by tone, as tabs; the first are the app's own, one for each of Google's colours */}
                   <Seg wrap items={TONES.map(([k, l]) => [k, l] as [string, string])} on={(k) => k == tone} pick={(k) => { setTone(k); if (k == "code") setHexIn(col); }} />
                   {tone == "code" ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -518,7 +518,7 @@ function openMap(q: string) {
   Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
-/** the colours by tone: Google Calendar's own first (Google shows them the same), then pastel, vivid, muted and greys; or any colour as a code */
+/** the colours by tone: the app's own first (one for each of Google's colours), then pastel, vivid, muted and greys; or any colour as a code */
 const TONES: [string, string][] = [["base", "기본"], ["pastel", "파스텔"], ["vivid", "선명"], ["muted", "차분"], ["grey", "무채색"], ["code", "직접"]];
 const PALS: Record<string, string[]> = {
   base: SW,
