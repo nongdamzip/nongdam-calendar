@@ -318,7 +318,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                     </View>
                   ) : (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                      {tone == "base" && <Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: tagBack }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>}
+                      {/* every tone starts with the project's own colour */}
+                      {<Pressable accessibilityLabel="기본 색" onPress={() => { setCol(""); setPop(""); }} style={[sw, { backgroundColor: tagBack }, !col && { borderWidth: 2, borderColor: t.ink }]}><T style={{ fontSize: 13 }}>기본</T></Pressable>}
                       {(PALS[tone] || SW).map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
                     </View>
                   )}

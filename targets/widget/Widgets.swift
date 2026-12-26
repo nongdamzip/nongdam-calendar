@@ -234,7 +234,7 @@ struct MonthView: View {
       .widgetURL(shownURL())
   }
   /// a tap opens the app at the month shown here
-  func shownURL() -> URL {
+  func shownURL() -> URL? {
     let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
     let c = cal.dateComponents([.year, .month], from: shown)
     return URL(string: String(format: "nongdam://month/%04d-%02d", c.year!, c.month!)) ?? OPEN
