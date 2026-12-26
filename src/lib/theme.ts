@@ -25,12 +25,26 @@ export const FONT = { thin: "InterTight_300Light", reg: "InterTight_400Regular",
 // Google Calendar has 11 event colours: our swatches map one to one, any other colour goes to the nearest
 const GC: Record<string, [number, number]> = { 1: [231, 0.64], 2: [151, 0.46], 3: [291, 0.4], 4: [5, 0.68], 5: [44, 0.56], 6: [14, 0.54], 7: [199, 0.45], 9: [231, 0.48], 10: [153, 0.27], 11: [0, 0.42] };
 export const FROMG: Record<string, string> = { 1: "#b9b1e4", 6: "#f59a87", 2: "#cad573", 4: "#e2b0c2", 7: "#a5bcec", 5: "#eedf82", 10: "#8fa57a", 3: "#c39ad4", 9: "#6473b8", 11: "#c94a36", 8: "#22273a" };
-export const SW = [1, 6, 2, 4, 7, 5, 10, 3, 9, 11, 8].map((k) => FROMG[k]);
+const GID = [1, 6, 2, 4, 7, 5, 10, 3, 9, 11, 8];
+export const SW = GID.map((k) => FROMG[k]);
+/** the colours by tone, eleven each in the same order as the base set (lavender, salmon, lime, pink, sky, yellow,
+ *  green, purple, blue, red, dark): a colour stands for the Google colour in its place, so Google shows its match */
+export const PALS: Record<string, string[]> = {
+  base: SW,
+  pastel: ["#c9c3f0", "#f9c4b2", "#e3ebb0", "#f3c6d6", "#bcd6f5", "#f7e6a6", "#bcdcbf", "#dcc3ec", "#aab8e8", "#f2aaa5", "#b9b8c4"],
+  vivid: ["#6a5fd6", "#ff7043", "#9ccc3d", "#ec5f9a", "#2f9be8", "#ffc928", "#2e9e5b", "#a347c9", "#2f4fc4", "#e53935", "#3a3f4f"],
+  muted: ["#7c75a8", "#b9775f", "#9aa060", "#ad7a8c", "#6e8fae", "#b8a15a", "#5f7f62", "#8d6c9e", "#4f5f8f", "#9c4a3f", "#4a4d57"],
+  // greys have no hue: in Google they are graphite
+  grey: ["#f2f1ec", "#dedcd5", "#c6c4bc", "#aba9a1", "#918f87", "#77756e", "#5e5c56", "#47463f", "#33322c", "#22211c", "#000000"],
+};
+const PAIR: Record<string, string> = Object.fromEntries(Object.entries(PALS).flatMap(([k, l]) => l.map((h, i) => [h, k == "grey" ? "8" : String(GID[i])])));
 const SAME = Object.fromEntries(Object.entries(FROMG).map(([k, h]) => [h, k]));
 export const HEX = /^#[0-9a-f]{6}$/i;
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+/** the Google colour for a colour: its pair when it is one of the tones, else the closest */
 export const near = (h: string) => {
   if (SAME[h]) return SAME[h];
+  if (PAIR[h.toLowerCase()]) return PAIR[h.toLowerCase()];
   const [R, g, B] = rgb(h).map((v) => v / 255), M = Math.max(R, g, B), m = Math.min(R, g, B), d = M - m, l = (M + m) / 2;
   if (d < 0.1 || l < 0.06 || l > 0.96) return "8";
   const u = 60 * (M == R ? ((g - B) / d + 6) % 6 : M == g ? (B - R) / d + 2 : (R - g) / d + 4);

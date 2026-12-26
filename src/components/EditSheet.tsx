@@ -10,7 +10,7 @@ import { Cal, isTaskList, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
 import { getSaved, newRun, nextSlot, save, useSaved } from "../lib/store";
-import { FONT, HEX, SW, isDarkHex, useTheme } from "../lib/theme";
+import { FONT, HEX, PALS, SW, isDarkHex, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Btn, Field, Label, Seg, T, When } from "./ui";
 
@@ -322,7 +322,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                       {(PALS[tone] || SW).map((h, i) => <Pressable key={h} accessibilityLabel={`색 ${i + 1}`} onPress={() => { setCol(h); setPop(""); }} style={[sw, { backgroundColor: h }, col == h && { borderWidth: 3, borderColor: t.ink }]} />)}
                     </View>
                   )}
-                  {tone != "base" && !local(cal) && <T style={{ fontSize: 13, color: t.sub }}>이 앱에서는 고른 색 그대로, 구글·휴대폰 캘린더 앱에서는 가장 비슷한 색으로 보여요.</T>}
+                  {tone != "base" && !local(cal) && <T style={{ fontSize: 13, color: t.sub }}>{tone == "code" ? "이 앱에서는 고른 색 그대로, 구글 캘린더에서는 가장 비슷한 색으로 보여요." : tone == "grey" ? "이 앱에서는 고른 색 그대로, 구글 캘린더에서는 회색으로 보여요." : "이 앱에서는 고른 색 그대로, 구글 캘린더에서는 같은 자리의 구글 색으로 보여요."}</T>}
                 </View>
               )}
               {pop == "cal" && calOk && (
@@ -518,15 +518,8 @@ function openMap(q: string) {
   Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
-/** the colours by tone: the app's own first (one for each of Google's colours), then pastel, vivid, muted and greys; or any colour as a code */
+/** the colour tabs (the colours: PALS in theme.ts); or any colour as a code */
 const TONES: [string, string][] = [["base", "기본"], ["pastel", "파스텔"], ["vivid", "선명"], ["muted", "차분"], ["grey", "무채색"], ["code", "직접"]];
-const PALS: Record<string, string[]> = {
-  base: SW,
-  pastel: ["#f4b6b6", "#f7c9a9", "#f9e3a3", "#e6efa8", "#c3e6b0", "#ade3d2", "#a9dcea", "#b4cdf2", "#c3bdf0", "#dab8ee", "#f1b8dc", "#e9d4c3"],
-  vivid: ["#e53935", "#ff6a1a", "#ffa000", "#fdd835", "#7cb342", "#2e9e5b", "#00a6a6", "#0a8fd8", "#1e63d6", "#5e35b1", "#9c27b0", "#d81b60"],
-  muted: ["#9c4a3f", "#b0703c", "#a8893a", "#7d8a46", "#4f7a55", "#3f7a78", "#46708f", "#4a5a8c", "#5e4f87", "#7a4d7c", "#8f4a63", "#6b5a4a"],
-  grey: ["#f2f1ec", "#e0ded7", "#c9c7bf", "#b0aea6", "#96948c", "#7c7a73", "#63615b", "#4b4a45", "#36352f", "#26251f", "#1a1a17", "#000000"],
-};
 /** the tab a colour is found in ("code" for one typed) */
 const toneOf = (h: string) => (!h ? "base" : Object.keys(PALS).find((k) => PALS[k].includes(h)) || "code");
 function Pill({ label, on, onPress, fill }: { label: string; on: boolean; onPress: () => void; fill?: string }) {
