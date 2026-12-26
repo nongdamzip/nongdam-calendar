@@ -282,7 +282,8 @@ function MonthView({ st, now, T, info }: { st: State; now: Date; T: Theme; info:
   const wh = Math.floor((info.height - 18 - headH - wdH) / weeks.length) - 1;
   const fit = Math.max(0, Math.floor((wh - DH - 2) / (RH + 1))), fitMore = Math.max(0, Math.floor((wh - DH - 2 - MH) / (RH + 1)));
   return (
-    <FlexWidget clickAction="OPEN_APP" style={{ width: "match_parent", height: "match_parent", backgroundColor: T.BG, borderRadius: 22, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, flexDirection: "column" }}>
+    // a tap opens the app at the month shown here
+    <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: `nongdam://month/${shown.getFullYear()}-${p2(shown.getMonth() + 1)}` }} style={{ width: "match_parent", height: "match_parent", backgroundColor: T.BG, borderRadius: 22, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, flexDirection: "column" }}>
       <FlexWidget style={{ flexDirection: "row", alignItems: "center", height: headH, width: "match_parent" }}>
         <FlexWidget clickAction="step" clickActionData={{ by: 0 }} accessibilityLabel="이번 달">
           <Txt text={MON[shown.getMonth()]} size={24} color={T.INK} />

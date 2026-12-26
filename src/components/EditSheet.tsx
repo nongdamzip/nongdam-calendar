@@ -10,7 +10,7 @@ import { Cal, isTaskList, label, why } from "../lib/google";
 import { Entry, KIND, Kind, annOn } from "../lib/model";
 import { DW, ORDK, Rule, UNIT, buildR, days, first, isLast, newR, nth, parseR } from "../lib/rrule";
 import { getSaved, newRun, nextSlot, save, useSaved } from "../lib/store";
-import { FONT, SW, useTheme } from "../lib/theme";
+import { FONT, SW, isDarkHex, useTheme } from "../lib/theme";
 import { useBack } from "./ink";
 import { Btn, Field, Label, Seg, T, When } from "./ui";
 
@@ -504,11 +504,13 @@ function openMap(q: string) {
 
 function Pill({ label, on, onPress, fill }: { label: string; on: boolean; onPress: () => void; fill?: string }) {
   const t = useTheme();
+  // the label in white on a dark colour, in near black on a light one (a colour picked keeps it readable in either theme)
+  const ink = fill && /^#[0-9a-f]{6}$/i.test(fill) ? (isDarkHex(fill) ? "#ffffff" : "#1d1d1b") : undefined;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: on }}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: fill || "transparent" }}>
-      <T style={{ fontSize: 14, fontFamily: FONT.semi }} numberOfLines={1}>{label}</T>
-      <T style={{ fontSize: 10, color: t.sub }}>{on ? "▲" : "▼"}</T>
+      <T style={{ fontSize: 14, fontFamily: FONT.semi, ...(ink ? { color: ink } : null) }} numberOfLines={1}>{label}</T>
+      <T style={{ fontSize: 10, color: ink || t.sub }}>{on ? "▲" : "▼"}</T>
     </Pressable>
   );
 }

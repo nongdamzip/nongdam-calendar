@@ -231,6 +231,13 @@ struct MonthView: View {
   let K: CGFloat = 2.0 / 3.0, DH: CGFloat = 15, RH: CGFloat = 15, MH: CGFloat = 12, wdH: CGFloat = 16
   var body: some View {
     GeometryReader { g in month(g.size) }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+      .widgetURL(shownURL())
+  }
+  /// a tap opens the app at the month shown here
+  func shownURL() -> URL {
+    let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
+    let c = cal.dateComponents([.year, .month], from: shown)
+    return URL(string: String(format: "nongdam://month/%04d-%02d", c.year!, c.month!)) ?? OPEN
   }
   func month(_ size: CGSize) -> some View {
     let view = shelf?.integer(forKey: "view") ?? 0, shown = cal.date(byAdding: .month, value: view, to: e.date) ?? e.date
@@ -508,7 +515,7 @@ let OPEN = URL(string: "nongdam://")
 struct MonthWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "month", provider: Provider()) { e in
-      MonthView(e: e).containerBackground(BG, for: .widget).widgetURL(OPEN)
+      MonthView(e: e).containerBackground(BG, for: .widget)
     }
     .configurationDisplayName("달력")
     .description("이번 달 일정을 한눈에 봅니다.")

@@ -467,6 +467,20 @@ function Home() {
   const go = (n: number) => { const c = addMonths(cur, n); setCur(c); if (!dragRef.current) setSel(c.slice(0, 7) == now.slice(0, 7) ? now : c); };
   const goRef = useRef(go); goRef.current = go;
   const goToday = () => { const n = today(); setNow(n); setSel(n); setCur(n.slice(0, 7) + "-01"); setTodos(false); closeSearch(); };
+  // opened from the month widget (nongdam://month/2027-02): the month it was showing
+  const openRef = useRef((_?: string | null) => {});
+  openRef.current = (url) => {
+    const m = url?.match(/month\/(\d{4}-\d{2})/)?.[1];
+    if (!m) return;
+    const n = today();
+    setNow(n); setCur(m + "-01"); setSel(m == n.slice(0, 7) ? n : m + "-01"); setTodos(false); closeSearch();
+  };
+  useEffect(() => {
+    if (Platform.OS == "web") return;
+    Linking.getInitialURL().then((u) => openRef.current(u)).catch(() => {});
+    const sub = Linking.addEventListener("url", ({ url }) => openRef.current(url));
+    return () => sub.remove();
+  }, []);
   // the month slides out and the next one slides in
   const slideX = useRef(new Animated.Value(0)).current, fade = useRef(new Animated.Value(1)).current;
   const slideRef = useRef(false);
