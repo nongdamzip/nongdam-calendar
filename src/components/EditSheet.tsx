@@ -39,6 +39,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   const [all, setAll] = useState(false);
   const [st, setSt] = useState("10:00");
   const [et, setEt] = useState("11:00");
+  const lastSt = useRef("10:00"); // the last start that was a whole time
   const [priv, setPriv] = useState(false);
   const [alarm, setAlarm] = useState<number | null>(null);
   const [cal, setCal] = useState("device");
@@ -105,7 +106,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
     setQOff(""); setS(e ? e.s : sel); setF(e ? (e.all ? e.f : e.re) : sel); setAll(e ? e.all : true);
     // a new one starts at the next full hour and lasts an hour
     const h = Math.min(23, new Date().getHours() + 1), hh = (n: number) => String(n % 24).padStart(2, "0") + ":00";
-    setSt(e?.st || hh(h)); setEt(e?.et || hh(h + 1)); setLoc(e?.loc || ""); setNote(e?.note || ""); setTimeFocus(false); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null); autoAl.current = !e;
+    setSt(e?.st || hh(h)); lastSt.current = e?.st || hh(h); setEt(e?.et || hh(h + 1)); setLoc(e?.loc || ""); setNote(e?.note || ""); setTimeFocus(false); setPriv(e ? e.priv : false); setAlarm(e ? alarmOf(e) : null); autoAl.current = !e;
     setCal(e ? e.cal || "device" : dc); setCol(e ? own(e) : "");
     const a = e?.ann || { m: +(e?.s || sel).slice(5, 7), d: +(e?.s || sel).slice(8), y: 0, lunar: false, leap: false };
     setAn({ m: a.m, d: a.d, y: a.y, lunar: a.lunar, leap: a.leap });
@@ -130,13 +131,17 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   }, [open, x]);
 
   // a new start time takes the end along, keeping how long it was (an hour when that was nothing)
+  // the end follows the start, as long as it was: only once the start typed is a time (half typed, it waits)
   const moveStart = (v: string) => {
-    const m = (x: string) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
-    let len = m(et) - m(st);
+    setSt(v);
+    const a = clock(v);
+    if (!a) return;
+    const was = clock(lastSt.current), e0 = clock(et);
+    lastSt.current = a;
+    let len = was && e0 ? mins(e0) - mins(was) : 60;
     if (len <= 0) len += 1440;
     if (len <= 0 || len >= 1440) len = 60;
-    const e = (m(v) + len) % 1440;
-    setSt(v);
+    const e = (mins(a) + len) % 1440;
     setEt(`${String(Math.floor(e / 60)).padStart(2, "0")}:${String(e % 60).padStart(2, "0")}`);
   };
   const pickKind = (k: Kind) => {
@@ -154,7 +159,7 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
   }, [open, all, kind]);
   // an event can last several days too (a holiday): an end day after the start makes it a range, kept in the calendar picked
   const many = kind == "event" && !!s && f > s;
-  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && et <= st ? plus(s, 1) : s, all: isTodo || all, st, et, priv, cal: isTodo ? (local(cal) || isTaskList(cal) ? cal : "device") : isTaskList(cal) ? "device" : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
+  const vals = (): Vals => ({ kind, name: name.trim(), tag: tg.replace(/[\[\]]/g, "").trim(), s, f: kind == "range" || many ? f : !all && (clock(et) || et) <= (clock(st) || st) ? plus(s, 1) : s, all: isTodo || all, st: clock(st) || st, et: clock(et) || et, priv, cal: isTodo ? (local(cal) || isTaskList(cal) ? cal : "device") : isTaskList(cal) ? "device" : cal, color: col, R, ann: an, alarm: isAnn ? null : alarm, loc: isAnn || isTodo ? "" : loc.trim(), note: isAnn ? "" : note.trim() });
 
   const q = !x && (kind == "event" || kind == "todo") && name != qOff ? quick(name, today()) : null;
   const qUse = q && (kind == "event" ? q : q.s ? q : null);
@@ -193,10 +198,11 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
       return run(() => saveEntry(x, V), "", "days");
     }
     if (!s && (!isTodo || R.f)) return fail("start");
+    if ((kind == "event" || kind == "range") && !all && !qUse?.st && (!clock(st) || !clock(et))) return fail("time");
     if (!local(V.cal) && ![...write, ...remW].some((c) => c.id == V.cal)) return setErr("저장할 캘린더가 없어요.");
     if (kind == "event" && f && s && f < s) return fail("end");
-    if (many && !all && +new Date(`${f}T${et}`) <= +new Date(`${s}T${st}`)) return fail("end");
-    if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${et}`) - +new Date(`${s}T${st}`) < 864e5))) return fail("end");
+    if (many && !all && +new Date(`${f}T${V.et}`) <= +new Date(`${s}T${V.st}`)) return fail("end");
+    if (kind == "range" && (!(V.f > s) || (!all && +new Date(`${V.f}T${V.et}`) - +new Date(`${s}T${V.st}`) < 864e5))) return fail("end");
     if (R.f && R.f != "KEEP") {
       if (R.e == "until" && !(R.until >= s)) return fail("until");
       const d = days(s, R);
@@ -371,8 +377,8 @@ export function EditSheet({ open, entry, sel, tag, cals, onClose, onSaved, undat
                   {!isTodo && <Check label="종일" value={all} set={(v) => { setAll(v); setTimeFocus(!v); }} />}
                   {!isTodo && !all && (
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} onChange={moveStart} focus={timeFocus} /></View>
-                      <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} onChange={setEt} /></View>
+                      <View style={{ flex: 1 }}><Label>시작 시간</Label><When label="시작 시간" mode="time" value={st} bad={bad == "time" && !clock(st)} onChange={(v) => { setBad(""); moveStart(v); }} focus={timeFocus} /></View>
+                      <View style={{ flex: 1 }}><Label>종료 시간</Label><When label="종료 시간" mode="time" value={et} bad={bad == "time" && !clock(et)} onChange={(v) => { setBad(""); setEt(v); }} /></View>
                     </View>
                   )}
                   <Label>프로젝트 태그</Label>
@@ -519,6 +525,13 @@ function openMap(q: string) {
   Linking.openURL(Platform.OS == "ios" ? `maps://?q=${e}` : Platform.OS == "android" ? `geo:0,0?q=${e}` : `https://www.google.com/maps/search/?api=1&query=${e}`).catch(() => {});
 }
 
+/** a time as typed ("14:00", "1400", "14", "9:30") in its whole form ("14:00"); null while it is not one yet */
+const clock = (x: string) => {
+  const m = x.trim().match(/^(\d{1,2})(?::?(\d{2}))?$/);
+  if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return null;
+  return m[1].padStart(2, "0") + ":" + (m[2] || "00");
+};
+const mins = (x: string) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
 /** the colour tabs (the colours: PALS in theme.ts); or any colour as a code */
 const TONES: [string, string][] = [["base", "기본"], ["pastel", "파스텔"], ["vivid", "선명"], ["muted", "차분"], ["grey", "무채색"], ["code", "직접"]];
 /** the tab a colour is found in ("code" for one typed) */

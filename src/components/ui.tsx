@@ -57,7 +57,9 @@ export function When({ mode, value, onChange, bad, label, focus }: { mode: "date
   const shown = mode == "date" ? (value ? `${value.slice(0, 4)}. ${longDay(value)}` : "날짜 없음") : value;
   if (Platform.OS == "web" && mode == "date") return <WebDay value={value} onChange={onChange} bad={bad} label={label} />;
   if (Platform.OS == "web")
-    return <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} autoFocus={focus} selectTextOnFocus placeholder={mode == "date" ? "2026-12-31" : "10:00"} />;
+    return <Field bad={bad} accessibilityLabel={label} value={value} onChangeText={onChange} autoFocus={focus} selectTextOnFocus placeholder={mode == "date" ? "2026-12-31" : "10:00"}
+      // a time typed short ("1400", "9", "930") is written out whole once the field is left
+      onBlur={() => { const m = value.trim().match(/^(\d{1,2})(?::?(\d{2}))?$/); if (mode == "time" && m && +m[1] < 24 && +(m[2] || 0) < 60) { const w = m[1].padStart(2, "0") + ":" + (m[2] || "00"); if (w != value) onChange(w); } }} />;
   if (Platform.OS == "ios")
     return (
       <View style={[st.when, { backgroundColor: t.soft, borderColor: bad ? t.red : t.line, alignItems: "flex-start", justifyContent: "center" }]}>
